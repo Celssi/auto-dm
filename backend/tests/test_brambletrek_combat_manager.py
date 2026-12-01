@@ -258,3 +258,39 @@ def test_veil_of_darkness_misses_attacks():
     lines = apply_tactic_effects(state, player_tactic, actor="player")
     assert state["opponent"]["hp"] == 60
     assert any("miss" in line.lower() for line in lines)
+
+
+def test_combat_payload_includes_tactic_previews():
+    from backend.games.brambletrek.characters.entity import BrambletrekCharacter
+
+    char = BrambletrekCharacter(name="N", legacy="seer", health=16, morale=10, supplies=10)
+    payload = combat_payload(
+        {
+            "status": "active",
+            "legacy": "seer",
+            "opponent": {"label": "Wolf", "hp": 8, "max_hp": 10},
+            "player": {"hp": 16, "morale": 10},
+            "tactic_hand": ["6 of diamonds", "2 of spades"],
+            "turn": "player",
+            "log": ["Fight!"],
+        },
+        char=char,
+    )
+    assert payload is not None
+    previews = payload["tactic_previews"]
+    assert [row["card"] for row in previews] == ["6 of diamonds", "2 of spades"]
+    assert previews[0]["name"] == "Teleport"
+    assert "Evade the opponent's next attack" in previews[0]["effect"]
+    assert previews[1]["name"] == "Arcane Shield"
+    assert "reducing the next attack" in previews[1]["effect"]
+    # no invented text when the legacy is unknown
+    bare = combat_payload(
+        {
+            "status": "active",
+            "tactic_hand": ["6 of diamonds"],
+            "turn": "player",
+            "log": [],
+        }
+    )
+    assert bare is not None
+    assert bare["tactic_previews"] == [{"card": "6 of diamonds", "name": "", "effect": ""}]

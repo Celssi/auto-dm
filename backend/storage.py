@@ -609,6 +609,20 @@ def save_session_messages(session_id: str, messages: list[dict]) -> None:
     _write_json(path, merged)
 
 
+def append_session_assistant_message(session_id: str, content: str) -> None:
+    """Append one assistant story beat without altering earlier messages."""
+    text = (content or "").strip()
+    if not session_id or not text:
+        return
+    path = SESSIONS_DIR / session_id / "messages.json"
+    _refresh_saves_file(path)
+    messages = list(_read_json(path, []) or [])
+    if messages and messages[-1].get("role") == "assistant" and messages[-1].get("content") == text:
+        return
+    messages.append({"role": "assistant", "content": text})
+    save_session_messages(session_id, messages)
+
+
 def persist_user_message(session_id: str, user_message: str) -> None:
     """Write the player's line immediately so a reload during the turn keeps it."""
     text = (user_message or "").strip()

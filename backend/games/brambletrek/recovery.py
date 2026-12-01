@@ -37,6 +37,7 @@ def recover_resource(char: BrambletrekCharacter, stat: str, *, char_id: str) -> 
         "stat": stat,
         "card": card,
         "label": str(row.get("label") or ""),
+        "prompt": str(row.get("prompt") or row.get("label") or ""),
         "before": before,
         "after": int(getattr(char, stat)),
     }
@@ -127,4 +128,16 @@ def format_recovery(rec: dict[str, Any]) -> str:
     return (
         f"{stat} Recovery — {rec.get('card')}: {label}. You lose a day; "
         f"{stat} {rec.get('before')}→{rec.get('after')}."
+    )
+
+
+def format_recovery_narrative(rec: dict[str, Any]) -> str:
+    """Story beat from the Recovery Table prompt (Core Rulebook p. 16)."""
+    prompt = str(rec.get("prompt") or rec.get("label") or "You recover.").strip()
+    if prompt and prompt[-1] not in ".!?":
+        prompt += "."
+    stat = str(rec.get("stat") or "").title()
+    return (
+        f"{prompt} A day is lost to recovery; "
+        f"{stat} returns from {rec.get('before')} to {rec.get('after')}."
     )

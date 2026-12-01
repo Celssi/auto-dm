@@ -100,3 +100,67 @@ def test_zero_resources_survive_reload():
     char = BrambletrekCharacter(name="R", health=0, morale=0, supplies=0)
     loaded = character_from_dict(character_to_dict(char))
     assert (loaded.health, loaded.morale, loaded.supplies) == (0, 0, 0)
+
+
+def test_format_recovery_narrative_uses_book_prompt():
+    from backend.games.brambletrek.dm.curated import lookup_recovery
+    from backend.games.brambletrek.recovery import format_recovery_narrative
+
+    row = lookup_recovery("morale", "J of clubs")
+    assert row and row["prompt"] == "You hear an uplifting tune carried by the wind."
+    rec = {
+        "stat": "morale",
+        "card": "J of clubs",
+        "label": row["label"],
+        "prompt": row["prompt"],
+        "before": 0,
+        "after": 10,
+    }
+    story = format_recovery_narrative(rec)
+    assert story.startswith("You hear an uplifting tune carried by the wind.")
+    assert "Morale returns from 0 to 10" in story
+
+
+def test_finish_day_recovery_is_added_to_story_and_lonelog(isolated_saves, monkeypatch):
+    from backend.games.brambletrek import play_handlers
+    from backend.storage import (
+        create_session,
+        get_character,
+        get_session,
+        get_session_lonelog,
+        save_character,
+    )
+
+    save_character(
+        "story1",
+        {
+            "id": "story1",
+            "game_id": "brambletrek",
+            "name": "Nuuskuli",
+            "legacy": "scrapper",
+            "health": 16,
+            "morale": 10,
+            "supplies": 2,
+            "journey_day": 4,
+        },
+    )
+    sid = create_session(character_id="story1", adventure_id="")
+    monkeypatch.setattr(
+        "backend.games.brambletrek.recovery.draw_cards",
+        lambda **_kwargs: {"ok": True, "cards": ["J of spades"], "remaining": 51},
+    )
+    play_handlers.finish_journey_day(sid, "story1")
+
+    char = get_character("story1")
+    assert (char["supplies"], char["journey_day"]) == (10, 6)
+    session = get_session(sid)
+    messages = session["messages"]
+    assert messages, "recovery should add a story beat"
+    beat = messages[-1]
+    assert beat["role"] == "assistant"
+    assert "An adventurer provides you with ample provisions." in beat["content"]
+    assert "Supplies returns from 2 to 10" in beat["content"]
+    lonelog = get_session_lonelog(sid)
+    assert f"=> {beat['content']}" in lonelog
+    assert "Supplies Recovery" in lonelog
+    assert all(m.get("content") for m in messages)

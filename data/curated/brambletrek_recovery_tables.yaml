@@ -4,35 +4,50 @@
 health:
   "2-4":
     label: "Find herbs to treat wounds"
+    prompt: "You find herbs that can be used to treat wounds."
   "5-7":
     label: "Secure place to rest and tend wounds"
+    prompt: "You find a secure place to rest and tend to your wounds."
   "8-10":
     label: "Find enough food to prepare a meal"
+    prompt: "You find enough food to prepare a meal."
   jack-queen:
     label: "Crystal-clear stream"
+    prompt: "You come across a stream with crystal-clear water."
   king-ace:
     label: "Wanderer aids your recovery"
+    prompt: "You encounter a wanderer who aids in your recovery."
 
 morale:
   "2-4":
     label: "Dream fills you with hope"
+    prompt: "A dream fills you with hope for the future."
   "5-7":
     label: "Beautiful view lifts spirits"
+    prompt: "You come across a beautiful view that lifts your spirits."
   "8-10":
     label: "Traveller boosts morale with stories"
+    prompt: "You meet another traveller who boosts your morale with stories."
   jack-queen:
     label: "Uplifting tune on the wind"
+    prompt: "You hear an uplifting tune carried by the wind."
   king-ace:
     label: "Trinket reminds you of your purpose"
+    prompt: "Your trinket reminds you of your purpose and reason."
 
 supplies:
   "2-4":
     label: "Patch of edible berries and nuts"
+    prompt: "You find a patch of edible berries and nuts."
   "5-7":
     label: "Catch a small creature for food"
+    prompt: "You manage to catch a small creature for food."
   "8-10":
     label: "Stumble upon a cache of supplies"
+    prompt: "You stumble upon a cache of supplies."
   jack-queen:
     label: "Adventurer shares provisions"
+    prompt: "An adventurer provides you with ample provisions."
   king-ace:
     label: "Successful hunt fills your pack"
+    prompt: "A successful hunt fills your pack with food."

@@ -269,6 +269,8 @@ def begin_combat(
             "status": "active",
             "mode": mode,
             "adventure_id": str(combat_context.get("adventure_id") or char.active_adventure or ""),
+            "legacy": str(char.legacy or ""),
+            "char_id": char_id,
             "opponent": {
                 "id": opp_meta["id"],
                 "label": opp_meta["label"],
@@ -775,7 +777,54 @@ def combat_action(
     raise ValueError(f"Unknown combat action: {action}")
 
 
-def combat_payload(state: dict[str, Any] | None) -> dict[str, Any] | None:
+def _split_tactic_text(label: str) -> tuple[str, str]:
+    text = (label or "").strip()
+    if not text:
+        return "", ""
+    if ". " in text:
+        name, effect = text.split(". ", 1)
+        return name.strip(), effect.strip()
+    return text, ""
+
+
+def _tactic_preview(card: str, row: dict[str, Any] | None) -> dict[str, str]:
+    label = str((row or {}).get("label") or "").strip()
+    name, effect = _split_tactic_text(label)
+    return {"card": card, "name": name, "effect": effect}
+
+
+def _player_hand_previews(
+    cards: list[str],
+    state: dict[str, Any],
+    char: BrambletrekCharacter | None,
+) -> list[dict[str, str]]:
+    previews: list[dict[str, str]] = []
+    resolved = char
+    if resolved is None:
+        legacy = str(state.get("legacy") or "")
+        adventure_id = str(state.get("adventure_id") or "")
+        if legacy:
+            resolved = BrambletrekCharacter(legacy=legacy, active_adventure=adventure_id)
+    for card in cards:
+        row = _lookup_player_tactic_row(resolved, card) if resolved is not None else None
+        previews.append(_tactic_preview(card, row))
+    return previews
+
+
+def _ally_payload(state: dict[str, Any]) -> dict[str, Any]:
+    ally = dict(state.get("ally") or {})
+    ally["hand_previews"] = _smores_hand_previews(list(ally.get("hand") or []))
+    return ally
+
+
+def _smores_hand_previews(cards: list[str]) -> list[dict[str, str]]:
+    return [_tactic_preview(card, lookup_smores_tactic(card)) for card in cards]
+
+
+def combat_payload(
+    state: dict[str, Any] | None,
+    char: BrambletrekCharacter | None = None,
+) -> dict[str, Any] | None:
     if not state or state.get("status") == "idle":
         return None
     phase = str(state.get("finale_phase") or "1")
@@ -790,6 +839,11 @@ def combat_payload(state: dict[str, Any] | None) -> dict[str, Any] | None:
         "player": state.get("player"),
         "initiative": state.get("initiative"),
         "tactic_hand": state.get("tactic_hand") or [],
+        "tactic_previews": _player_hand_previews(
+            list(state.get("tactic_hand") or []),
+            state,
+            char,
+        ),
         "turn": state.get("turn"),
         "finale_phase": state.get("finale_phase"),
         "phase_progress": state.get("phase_progress"),
@@ -814,7 +868,7 @@ def combat_payload(state: dict[str, Any] | None) -> dict[str, Any] | None:
         "reward_item": state.get("reward_item") or None,
         "recovery": state.get("recovery") or None,
         "defeat_stat": state.get("defeat_stat") or None,
-        "ally": state.get("ally") if smores_present(state) else None,
+        "ally": _ally_payload(state) if smores_present(state) else None,
         "smores_daily_used": (
             str((state.get("ally") or {}).get("daily_used") or "") if smores_present(state) else ""
         ),

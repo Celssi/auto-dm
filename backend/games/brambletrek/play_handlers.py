@@ -39,6 +39,7 @@ from backend.games.brambletrek.lonelog import (
     format_scene_header,
     log_draw,
     log_mechanical,
+    log_narrative_line,
 )
 from backend.games.brambletrek.modules.combat import (
     build_combat_context,
@@ -74,12 +75,19 @@ from backend.games.brambletrek.rag_config import GAME_ID
 from backend.games.brambletrek.recovery import (
     apply_pending_recoveries,
     format_recovery,
+    format_recovery_narrative,
     merge_pending_recovery_stats,
     resolve_zero_resources,
     rest_at_day_end,
 )
 from backend.play_tools import draw_cards, format_card_result, reset_deck
-from backend.storage import get_character, get_session, save_character, update_session_extras
+from backend.storage import (
+    append_session_assistant_message,
+    get_character,
+    get_session,
+    save_character,
+    update_session_extras,
+)
 
 PENDING_JOURNEY_KEY = "pending_journey"
 FIRST_FROST_PHASE_KEY = "first_frost_phase"
@@ -125,9 +133,12 @@ def _log_pending_recovery(
 
 
 def _log_recoveries(session_id: str, extras: dict, recoveries: list[dict]) -> None:
-    """Log Recovery Table results; a recovery costs the following day (p. 16)."""
+    """Log Recovery Table results and add them to the player-facing story (p. 16)."""
     for rec in recoveries:
         log_mechanical(session_id, format_recovery(rec))
+        story = format_recovery_narrative(rec)
+        log_narrative_line(session_id, story)
+        append_session_assistant_message(session_id, story)
     if recoveries:
         extras[RECOVERY_SKIP_DAY_KEY] = True
 
@@ -878,7 +889,7 @@ def start_journey_combat(session_id: str, char_id: str, event_index: int) -> dic
     out: dict[str, Any] = {
         "combat_context": ctx,
         "combat_preview": preview,
-        "combat": combat_payload(combat_state),
+        "combat": combat_payload(combat_state, char=char),
         "header": character_header(char_id),
         "pending_journey": pending_journey_payload(session_id, char_id),
     }
@@ -925,7 +936,7 @@ def start_manual_combat(session_id: str, char_id: str, rank: str, suit: str) -> 
     return {
         "combat_context": ctx,
         "combat_preview": preview,
-        "combat": combat_payload(combat_state),
+        "combat": combat_payload(combat_state, char=char),
         "header": character_header(char_id),
     }
 
@@ -955,12 +966,21 @@ def _combat_item_reward(session_id: str, char_id: str, char: BrambletrekCharacte
     }
 
 
+def _character_for_session(session_id: str) -> BrambletrekCharacter | None:
+    sess = get_session(session_id) or {}
+    char_id = str(sess.get("character_id") or "").strip()
+    if not char_id:
+        return None
+    raw = get_character(char_id)
+    return character_from_dict(raw) if raw else None
+
+
 def get_session_combat(session_id: str) -> dict[str, Any] | None:
     extras = _session_extras(session_id)
     state = extras.get(COMBAT_STATE_KEY)
     if not isinstance(state, dict):
         return None
-    return combat_payload(state)
+    return combat_payload(state, char=_character_for_session(session_id))
 
 
 def session_combat_action(
@@ -1008,7 +1028,7 @@ def session_combat_action(
     _save(char_id, char)
     _set_extras(session_id, extras)
     out: dict[str, Any] = {
-        "combat": combat_payload(state),
+        "combat": combat_payload(state, char=char),
         "header": character_header(char_id),
         "character": get_character(char_id),
         "log": [sanitize_narration_dashes(line) for line in lines],
@@ -1027,7 +1047,12 @@ def dismiss_session_combat(session_id: str) -> dict[str, Any]:
     if isinstance(state, dict):
         extras[COMBAT_STATE_KEY] = end_combat(state)
     _set_extras(session_id, extras)
-    return {"combat": combat_payload(extras.get(COMBAT_STATE_KEY))}
+    return {
+        "combat": combat_payload(
+            extras.get(COMBAT_STATE_KEY),
+            char=_character_for_session(session_id),
+        )
+    }
 
 
 def dragonkeep_action(
@@ -1144,7 +1169,7 @@ def dragonkeep_action(
     out = _dragonkeep_response(session_id, char_id, extras)
     combat_state = extras.get(COMBAT_STATE_KEY)
     if isinstance(combat_state, dict) and combat_state.get("status") == "active":
-        out["combat"] = combat_payload(combat_state)
+        out["combat"] = combat_payload(combat_state, char=char)
     if entity:
         out["character"] = entity
     if summary:

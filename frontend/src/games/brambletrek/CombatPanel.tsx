@@ -18,6 +18,53 @@ function tacticHandKeys(cards: string[]) {
   });
 }
 
+type TacticPreview = { card: string; name: string; effect: string };
+
+function tacticTiles(cards: string[], previews?: TacticPreview[]) {
+  return tacticHandKeys(cards).map((item, index) => {
+    const preview =
+      previews?.[index] && previews[index].card === item.card
+        ? previews[index]
+        : previews?.find((row) => row.card === item.card);
+    return {
+      ...item,
+      name: preview?.name || '',
+      effect: preview?.effect || '',
+    };
+  });
+}
+
+function TacticCardButton({
+  card,
+  name,
+  effect,
+  disabled,
+  onClick,
+}: {
+  card: string;
+  name: string;
+  effect: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="rounded-lg border border-border bg-bg/60 p-2 hover:border-accent/50 transition-colors text-left flex flex-col items-center gap-1.5"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <PlayingCard card={card} size="sm" />
+      {name ? (
+        <div className="w-full min-w-0">
+          <div className="text-[11px] font-semibold text-accent leading-tight">{name}</div>
+          {effect ? <div className="text-[10px] text-muted leading-snug mt-0.5">{effect}</div> : null}
+        </div>
+      ) : null}
+    </button>
+  );
+}
+
 function HpBar({ current, max, label, accent }: { current: number; max: number; label: string; accent: string }) {
   const pct = max > 0 ? Math.round((current / max) * 100) : 0;
   return (
@@ -173,16 +220,15 @@ function SmoresStatus({
         <div>
           <div className="text-[11px] text-muted mb-2">Smores&apos; tactic hand — play one card</div>
           <div className="grid grid-cols-2 gap-2">
-            {tacticHandKeys(ally.hand ?? []).map(({ card, key, slot }) => (
-              <button
+            {tacticTiles(ally.hand ?? [], ally.hand_previews).map(({ card, key, slot, name, effect }) => (
+              <TacticCardButton
                 key={key}
-                type="button"
-                className="rounded-lg border border-accent/40 bg-bg/60 p-2 hover:border-accent/70 transition-colors"
+                card={card}
+                name={name}
+                effect={effect}
                 disabled={loading !== null}
                 onClick={() => onRun('play_smores_tactic', slot)}
-              >
-                <PlayingCard card={card} size="sm" />
-              </button>
+              />
             ))}
           </div>
         </div>
@@ -262,16 +308,15 @@ function CombatPlayerChoices({
               : `Tactic hand (round ${combat.round ?? 1}): play one card`}
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {tacticHandKeys(combat.tactic_hand ?? []).map(({ card, key, slot }) => (
-              <button
+            {tacticTiles(combat.tactic_hand ?? [], combat.tactic_previews).map(({ card, key, slot, name, effect }) => (
+              <TacticCardButton
                 key={key}
-                type="button"
-                className="rounded-lg border border-border bg-bg/60 p-2 hover:border-accent/50 transition-colors"
+                card={card}
+                name={name}
+                effect={effect}
                 disabled={loading !== null || (mustDiscard > 0 && !discardable(card))}
                 onClick={() => onRun(mustDiscard > 0 ? 'discard_tactic' : 'play_tactic', slot)}
-              >
-                <PlayingCard card={card} size="sm" />
-              </button>
+              />
             ))}
           </div>
         </div>

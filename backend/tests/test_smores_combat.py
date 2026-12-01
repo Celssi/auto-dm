@@ -69,6 +69,10 @@ def test_smores_joins_after_the_player_when_you_win_initiative():
     assert state["turn"] == "player"
     payload = combat_payload(state)
     assert payload and payload["ally"]["label"] == "Smores"
+    previews = payload["ally"]["hand_previews"]
+    assert [row["card"] for row in previews] == state["ally"]["hand"]
+    assert all(row["name"] and row["effect"] for row in previews)
+    assert previews[2]["name"]  # Queen Quiet Quell (or book name)
 
     char = _char()
     with _deck():

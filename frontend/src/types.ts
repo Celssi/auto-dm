@@ -188,6 +188,7 @@ export interface BrambletrekCombatState {
   recovery?: { stat: string; card: string; label: string; before: number; after: number }[] | null;
   defeat_stat?: string;
   tactic_hand?: string[];
+  tactic_previews?: { card: string; name: string; effect: string }[];
   turn?: string;
   finale_phase?: string;
   phase_progress?: Record<string, unknown>;
@@ -206,6 +207,7 @@ export interface BrambletrekCombatState {
     temp_hp?: number;
     temp_hp_turns?: number;
     hand?: string[];
+    hand_previews?: { card: string; name: string; effect: string }[];
     needs_new_round?: boolean;
     intercept_next?: boolean;
     daily_used?: string;
