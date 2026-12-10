@@ -23,9 +23,7 @@ export function usePWA() {
   const [isInstalled, setIsInstalled] = useState(getInitialInstalled);
 
   useEffect(() => {
-    if (import.meta.env.PROD) {
-      startPwaUpdates();
-    }
+    startPwaUpdates();
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();

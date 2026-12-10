@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.staticfiles import StaticFiles as StarletteStaticFiles
 
@@ -35,6 +37,15 @@ logger = logging.getLogger(__name__)
 # Google's account chooser. Firebase then reports auth/popup-closed-by-user
 # after the account is picked. This value keeps the sign-in popup attached.
 AUTH_POPUP_COOP = "same-origin-allow-popups"
+_CACHE_NAME = re.compile(r"const CACHE_NAME = ['\"][^'\"]+['\"];")
+
+
+def stamp_service_worker(source: str) -> str:
+    """Bind the worker to this Cloud Run revision so phones notice a deploy."""
+    revision = os.environ.get("K_REVISION", "").strip() or "auto-dm"
+    safe = re.sub(r"[^a-zA-Z0-9._-]", "", revision) or "auto-dm"
+    updated, count = _CACHE_NAME.subn(f"const CACHE_NAME = '{safe}';", source, count=1)
+    return updated if count else source
 
 
 def apply_auth_popup_headers(response) -> None:
@@ -140,8 +151,16 @@ class SPAStaticFiles(StarletteStaticFiles):
                 return response
             raise
         if path == "sw.js":
-            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-            response.headers["Service-Worker-Allowed"] = "/"
+            file_path = Path(self.directory) / "sw.js"
+            body = stamp_service_worker(file_path.read_text(encoding="utf-8"))
+            return Response(
+                body,
+                media_type="application/javascript",
+                headers={
+                    "Cache-Control": "no-cache, no-store, must-revalidate",
+                    "Service-Worker-Allowed": "/",
+                },
+            )
         apply_auth_popup_headers(response)
         return response
 
