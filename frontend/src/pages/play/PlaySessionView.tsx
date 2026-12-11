@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { m, AnimatePresence } from '../../lib/framer';
 import { MessageSquare, Swords, UserRound, Wrench } from 'lucide-react';
@@ -135,7 +135,7 @@ export default function PlaySessionView({
 
   const gameId = character?.game_id ?? 'dnd5e';
   const playConfig = getGamePlayConfig(gameId);
-  const panes = usePlayPanes();
+  const panes = usePlayPanes(state.sessionLoaded, brambletrekCombat?.status === 'active');
 
   return (
     <AnimatedPage className="flex-1 min-h-0 h-full flex flex-col gap-2 overflow-hidden">
@@ -148,6 +148,11 @@ export default function PlaySessionView({
         phonePane={panes.phonePane}
         onTabletSide={panes.setTabletSide}
         onPhonePane={panes.setPhonePane}
+        combatPrompt={
+          panes.viewport === 'phone' && brambletrekCombat?.status === 'active' && panes.phonePane !== 'tools' ? (
+            <OpenCombatBanner onOpen={() => panes.setPhonePane('tools')} />
+          ) : null
+        }
         sheet={
           <PlayCharacterPanel
             character={character}
@@ -259,10 +264,24 @@ export default function PlaySessionView({
   );
 }
 
-function usePlayPanes() {
+function usePlayPanes(sessionLoaded: boolean, combatActive: boolean) {
   const viewport = useViewport();
   const [phonePane, setPhonePane] = useState<PlayPane>('chat');
   const [tabletSide, setTabletSide] = useState<TabletSide>('tools');
+  const switchedCombatRef = useRef(false);
+
+  // A fight starts: put the phone on the Tools pane so the Combat tab is right there.
+  // Tablet and desktop keep their panes, the Tools panel is already visible there.
+  useEffect(() => {
+    if (!sessionLoaded || viewport !== 'phone') return;
+    if (combatActive && !switchedCombatRef.current) {
+      switchedCombatRef.current = true;
+      setPhonePane('tools');
+    } else if (!combatActive) {
+      switchedCombatRef.current = false;
+    }
+  }, [sessionLoaded, viewport, combatActive]);
+
   return {
     viewport,
     phonePane,
@@ -290,6 +309,7 @@ function PlaySessionLayout({
   phonePane,
   onTabletSide,
   onPhonePane,
+  combatPrompt,
   sheet,
   chat,
   tools,
@@ -302,6 +322,7 @@ function PlaySessionLayout({
   phonePane: PlayPane;
   onTabletSide: (value: TabletSide) => void;
   onPhonePane: (value: PlayPane) => void;
+  combatPrompt: ReactNode;
   sheet: ReactNode;
   chat: ReactNode;
   tools: ReactNode;
@@ -313,7 +334,10 @@ function PlaySessionLayout({
         {viewport === 'desktop' && showSheet && <div className="col-span-3 min-h-0 flex flex-col">{sheet}</div>}
         {viewport === 'phone' && showSheet && <div className="min-h-0 flex flex-col">{sheet}</div>}
         {showChat && (
-          <div className={`min-h-0 flex flex-col ${viewport === 'desktop' ? 'col-span-5' : ''}`}>{chat}</div>
+          <div className={`min-h-0 flex flex-col ${viewport === 'desktop' ? 'col-span-5' : ''}`}>
+            {combatPrompt}
+            {chat}
+          </div>
         )}
         {viewport === 'tablet' && (
           <div className="min-h-0 flex flex-col gap-2">
@@ -334,6 +358,22 @@ function PlaySessionLayout({
       </div>
       {viewport === 'phone' && <PlayPaneBar active={phonePane} onChange={onPhonePane} />}
     </>
+  );
+}
+
+function OpenCombatBanner({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div className="shrink-0 flex items-center justify-between gap-2 rounded-lg border border-border bg-panel/80 px-3 py-2 mb-2">
+      <span className="text-[11px] text-muted leading-relaxed">Combat is in progress.</span>
+      <button
+        type="button"
+        className="text-[11px] text-accent hover:underline shrink-0 inline-flex items-center gap-1"
+        onClick={onOpen}
+      >
+        <Swords className="w-3.5 h-3.5" />
+        Open combat
+      </button>
+    </div>
   );
 }
 

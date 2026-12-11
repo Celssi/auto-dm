@@ -218,7 +218,7 @@ function SmoresStatus({
       )}
       {isActive && turn === 'smores' && (ally.hand?.length ?? 0) > 0 && (
         <div>
-          <div className="text-[11px] text-muted mb-2">Smores&apos; tactic hand — play one card</div>
+          <div className="text-[11px] text-muted mb-2">Smores&apos; tactic hand: play one card</div>
           <div className="grid grid-cols-2 gap-2">
             {tacticTiles(ally.hand ?? [], ally.hand_previews).map(({ card, key, slot, name, effect }) => (
               <TacticCardButton
