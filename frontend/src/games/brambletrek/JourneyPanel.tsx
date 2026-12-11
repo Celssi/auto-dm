@@ -132,7 +132,10 @@ function EventRowDetails({
       {ev.item_card && (
         <div className="mt-2 text-xs text-accent flex items-center gap-1">
           <Sparkles className="w-3 h-3 shrink-0" />
-          <span>{ev.item_label || ev.item_card}</span>
+          <span>
+            {ev.item_label || ev.item_card}
+            {ev.item_preview && <span className="text-muted"> | {ev.item_preview}</span>}
+          </span>
         </div>
       )}
       {ev.combat_preview && <div className="mt-2 text-xs text-red-300">Opponent: {ev.combat_preview}</div>}

@@ -131,7 +131,7 @@ export default function PlayPage() {
         onJourneyDrawItem={handleJourneyDrawItem}
         onJourneyFinish={handleJourneyFinish}
         onJourneyDiscard={handleJourneyDiscard}
-        onJourneyMarkItemSpent={(card) => void handleJourneyMarkItemSpent(card)}
+        onJourneyMarkItemSpent={handleJourneyMarkItemSpent}
         onJourneyStartCombat={handleJourneyStartCombat}
         onDragonkeepAction={handleDragonkeepAction}
         onDragonkeepInit={handleDragonkeepInit}

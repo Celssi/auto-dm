@@ -218,12 +218,8 @@ const brambletrekExtensions: PlaySessionExtensions = {
     },
     async onMarkItemSpent(sessionId, card, dispatch, refreshSessionLogs) {
       const res = await api.brambletrekMarkItemSpent(sessionId, card);
-      dispatch({
-        type: 'set',
-        patch: {
-          ...(res.character ? { character: res.character as Character } : {}),
-        },
-      });
+      const patch = res.character ? { character: res.character as Character } : {};
+      dispatch({ type: 'set', patch });
       await refreshSessionLogs(sessionId);
     },
     async onStartCombat(sessionId, eventIndex, dispatch, refreshSessionLogs) {
