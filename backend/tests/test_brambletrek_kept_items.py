@@ -117,7 +117,9 @@ def test_kept_items_survive_finish_day(isolated_saves):
     sid = _setup(isolated_saves)
     _draw_item(sid, KEEP_ITEM_CARD)
     # Finish the day with no open events; kept items are part of the character, not the day.
-    play_handlers._set_extras(sid, {play_handlers.PENDING_JOURNEY_KEY: {"cards": [], "applied": []}})
+    play_handlers._set_extras(
+        sid, {play_handlers.PENDING_JOURNEY_KEY: {"cards": [], "applied": []}}
+    )
     out = play_handlers.finish_journey_day(sid, "keeper")
 
     assert len(out["character"]["kept_items"]) == 1
