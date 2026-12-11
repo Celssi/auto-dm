@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, type ChatResult } from '../../api/client';
 import type { Character } from '../../types';
 import { type DiceModalState, type PlayAction, type PlayState, type SpellCastModalState } from './playState';
-import { canCastMagicInitiateFree, listCastableSpells } from '../../components/play/SpellCastModal';
+import { canCastMagicInitiateFree, listCastableSpells } from '../../components/play/spellCast';
 import { getPlaySessionExtensions } from '../../games/brambletrek/playSession';
 import { DEFAULT_GAME_ID } from '../../games/registry';
 import { getGamePlayConfig } from '../../games/play/registry';
@@ -631,7 +631,9 @@ export function usePlayPageSession(
     }
   };
 
-  sendMessageRef.current = sendMessage;
+  useEffect(() => {
+    sendMessageRef.current = sendMessage;
+  });
 
   useEffect(() => {
     const sessionId = state.sessionId;

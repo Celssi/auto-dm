@@ -18,6 +18,92 @@ interface Props {
   options?: Record<string, unknown>;
 }
 
+const EMPTY_OPTIONS: Record<string, unknown> = {};
+
+function keepPreparedInBook(prepared: string[], book: string[]) {
+  const allowed = new Set(book);
+  return prepared.filter((name) => allowed.has(name));
+}
+
+function preparedSpellMax(spellLimits: Props['spellLimits'], spellField: Props['spellField']) {
+  return spellLimits[spellField === 'known_spells' ? 'known' : 'prepared'];
+}
+
+function preparedSpellOptions(isWizard: boolean, spellbook: string[] | undefined, spellOptions: string[]) {
+  if (isWizard && (spellbook || []).length) return spellbook || [];
+  return spellOptions;
+}
+
+function WizardSpellcastingFields({
+  char,
+  patch,
+  selectedClass,
+  spellLimits,
+  spellField,
+  spellList,
+  spellOptions,
+}: {
+  char: Character;
+  patch: (p: Partial<Character>) => void;
+  selectedClass: WizardClassOption;
+  spellLimits: Props['spellLimits'];
+  spellField: Props['spellField'];
+  spellList: Record<string, string[]>;
+  spellOptions: string[];
+}) {
+  const isWizard = selectedClass.id === 'wizard';
+  const spellbookMax = Number(spellLimits.spellbook || 0);
+  const preparedMax = preparedSpellMax(spellLimits, spellField);
+  const preparedOptions = preparedSpellOptions(isWizard, char.spellbook, spellOptions);
+  const showSpellbook = isWizard && spellbookMax > 0;
+  return (
+    <>
+      {spellLimits.cantrips > 0 && (
+        <Field label={`Cantrips (max ${spellLimits.cantrips})`}>
+          <MultiChoice
+            value={char.cantrips}
+            onChange={(cantrips) => patch({ cantrips })}
+            options={spellList.cantrips || []}
+            max={spellLimits.cantrips}
+          />
+        </Field>
+      )}
+      {showSpellbook && (
+        <Field
+          label={`Spellbook (pick ${spellbookMax} level 1 wizard spells)`}
+          hint="You copy these into your book. Prepare a subset below. Ritual Adept uses the book, not prepared spells."
+        >
+          <MultiChoice
+            value={char.spellbook || []}
+            onChange={(picks) => {
+              const nextBook = picks.slice(0, spellbookMax);
+              const prepared = keepPreparedInBook((char.prepared_spells || []) as string[], nextBook);
+              patch({ spellbook: nextBook, prepared_spells: prepared });
+            }}
+            options={spellOptions}
+            max={spellbookMax}
+            searchable
+          />
+        </Field>
+      )}
+      {preparedMax > 0 && (
+        <Field
+          label={`${spellPickLabel(selectedClass.spellcasting)} (max ${preparedMax})`}
+          hint={isWizard ? 'Choose from your spellbook.' : undefined}
+        >
+          <MultiChoice
+            value={(char[spellField] as string[]) || []}
+            onChange={(picks) => patch({ [spellField]: picks })}
+            options={preparedOptions}
+            max={preparedMax}
+            searchable={preparedOptions.length > 12}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
 export default function WizardSkillsSpellsStep({
   char,
   patch,
@@ -27,20 +113,18 @@ export default function WizardSkillsSpellsStep({
   spellField,
   spellList,
   spellOptions,
-  options = {},
+  options = EMPTY_OPTIONS,
 }: Props) {
-  const isWizard = selectedClass?.id === 'wizard';
-  const spellbookMax = Number(spellLimits.spellbook || 0);
-  const preparedMax = spellLimits[spellField === 'known_spells' ? 'known' : 'prepared'];
-  const preparedOptions = isWizard && (char.spellbook || []).length ? char.spellbook || [] : spellOptions;
   const catalog = (options.creation_choice_catalog || {}) as CreationChoiceCatalog;
   const magicInitiateChoices = choicesForDraft(char, options, catalog).filter((choice) =>
     String(choice.id || '').startsWith('magic_initiate'),
   );
+  const skillPicks = selectedClass?.skill_choices || 0;
+  const showSkills = Boolean(selectedClass) && skillPicks > 0;
 
   return (
     <div className="space-y-5">
-      {selectedClass && (selectedClass.skill_choices || 0) > 0 && (
+      {showSkills && selectedClass && (
         <Field label={`Class skills (pick ${selectedClass.skill_choices})`}>
           <MultiChoice
             value={(char.class_skill_choices || []) as string[]}
@@ -52,50 +136,15 @@ export default function WizardSkillsSpellsStep({
         </Field>
       )}
       {selectedClass?.spellcasting && (
-        <>
-          {spellLimits.cantrips > 0 && (
-            <Field label={`Cantrips (max ${spellLimits.cantrips})`}>
-              <MultiChoice
-                value={char.cantrips}
-                onChange={(cantrips) => patch({ cantrips })}
-                options={spellList.cantrips || []}
-                max={spellLimits.cantrips}
-              />
-            </Field>
-          )}
-          {isWizard && spellbookMax > 0 && (
-            <Field
-              label={`Spellbook (pick ${spellbookMax} level 1 wizard spells)`}
-              hint="You copy these into your book. Prepare a subset below. Ritual Adept uses the book, not prepared spells."
-            >
-              <MultiChoice
-                value={char.spellbook || []}
-                onChange={(picks) => {
-                  const nextBook = picks.slice(0, spellbookMax);
-                  const prepared = ((char.prepared_spells || []) as string[]).filter((name) => nextBook.includes(name));
-                  patch({ spellbook: nextBook, prepared_spells: prepared });
-                }}
-                options={spellOptions}
-                max={spellbookMax}
-                searchable
-              />
-            </Field>
-          )}
-          {preparedMax > 0 && (
-            <Field
-              label={`${spellPickLabel(selectedClass.spellcasting)} (max ${preparedMax})`}
-              hint={isWizard ? 'Choose from your spellbook.' : undefined}
-            >
-              <MultiChoice
-                value={(char[spellField] as string[]) || []}
-                onChange={(picks) => patch({ [spellField]: picks })}
-                options={preparedOptions}
-                max={preparedMax}
-                searchable={preparedOptions.length > 12}
-              />
-            </Field>
-          )}
-        </>
+        <WizardSpellcastingFields
+          char={char}
+          patch={patch}
+          selectedClass={selectedClass}
+          spellLimits={spellLimits}
+          spellField={spellField}
+          spellList={spellList}
+          spellOptions={spellOptions}
+        />
       )}
       {magicInitiateChoices.length > 0 && (
         <div className="space-y-3 rounded-lg border border-border p-4">

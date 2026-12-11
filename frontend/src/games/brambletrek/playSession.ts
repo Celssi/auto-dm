@@ -32,7 +32,12 @@ export interface PlaySessionExtensions {
     ) => Promise<{ item_error?: string | null }>;
     onFinish: (sessionId: string, dispatch: DispatchFn, refreshSessionLogs: RefreshLogs) => Promise<void>;
     onDiscard: (sessionId: string, dispatch: DispatchFn, refreshSessionLogs: RefreshLogs) => Promise<void>;
-    onMarkItemSpent: (sessionId: string, card: string, dispatch: DispatchFn, refreshSessionLogs: RefreshLogs) => Promise<void>;
+    onMarkItemSpent: (
+      sessionId: string,
+      card: string,
+      dispatch: DispatchFn,
+      refreshSessionLogs: RefreshLogs,
+    ) => Promise<void>;
     onStartCombat: (
       sessionId: string,
       eventIndex: number,

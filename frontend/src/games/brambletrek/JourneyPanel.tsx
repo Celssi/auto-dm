@@ -244,6 +244,132 @@ function EventRowActions({
   );
 }
 
+function pendingStatEventIndexes(events: JourneyEvent[]) {
+  const pending: number[] = [];
+  for (const ev of events) {
+    if (ev.applied) continue;
+    if (ev.combat) break;
+    pending.push(ev.index);
+  }
+  return pending;
+}
+
+function journeyShellClass(embedded?: boolean) {
+  return embedded ? 'text-sm text-muted py-8 text-center' : 'panel-glow p-6 text-sm text-muted text-center';
+}
+
+function applyAllLabel(applying: boolean, count: number) {
+  if (applying) return 'Applying…';
+  const noun = count === 1 ? 'event' : 'events';
+  return `Apply ${count} ${noun} to sheet`;
+}
+
+function openEventsNote(count: number) {
+  const noun = count === 1 ? 'event' : 'events';
+  const pronoun = count === 1 ? 'it' : 'them';
+  return `${count} ${noun} still open. Apply ${pronoun} (or Discard) before finishing the day.`;
+}
+
+function JourneyEmpty({ embedded }: { embedded?: boolean }) {
+  return (
+    <div className={journeyShellClass(embedded)}>
+      <Circle className="w-8 h-8 mx-auto mb-2 opacity-30" />
+      No journey draws yet. Use the Shortcuts tab or ask for a journey day.
+    </div>
+  );
+}
+
+function JourneyRecoveries({ recoveries }: { recoveries?: string[] }) {
+  if (!recoveries?.length) return null;
+  const labels = recoveries.map((stat) => stat[0].toUpperCase() + stat.slice(1)).join(', ');
+  return (
+    <p className="mt-2 text-xs text-amber-200 leading-relaxed">
+      {labels} still at 0 after today&apos;s events. Finish day will spend the following day recovering (Core Rulebook
+      p. 16) and restore each to half of maximum (rounded up). One day is lost in total, even if several resources are
+      at 0.
+    </p>
+  );
+}
+
+function JourneyFooter({
+  unappliedCount,
+  pendingStatEvents,
+  canFinishDay,
+  footerLoading,
+  onApply,
+  onFinish,
+  onDiscard,
+  onRun,
+}: {
+  unappliedCount: number;
+  pendingStatEvents: number[];
+  canFinishDay: boolean;
+  footerLoading: 'finish' | 'discard' | 'apply_all' | null;
+  onApply: (index: number) => Promise<ApplyResult>;
+  onFinish: () => Promise<void>;
+  onDiscard: () => Promise<void>;
+  onRun: (kind: 'finish' | 'discard' | 'apply_all', action: () => Promise<void>) => Promise<void>;
+}) {
+  const showApplyAll = unappliedCount >= 2 && pendingStatEvents.length >= 1;
+  const applyAll = async () => {
+    for (const index of pendingStatEvents) {
+      // Sheet updates must land in draw order, so each event is applied only after the previous one succeeds.
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop
+      const res = await onApply(index);
+      if (res.item_error) throw new Error(res.item_error);
+    }
+  };
+  const finishing = footerLoading === 'finish';
+  const discarding = footerLoading === 'discard';
+  return (
+    <div className="sticky bottom-0 bg-panel/95 backdrop-blur-sm mt-2 pt-3 border-t border-border space-y-2">
+      {showApplyAll && (
+        <button
+          type="button"
+          className="btn-primary w-full text-xs"
+          disabled={footerLoading !== null}
+          onClick={() => onRun('apply_all', applyAll)}
+        >
+          {applyAllLabel(footerLoading === 'apply_all', pendingStatEvents.length)}
+        </button>
+      )}
+      {!canFinishDay && <p className="text-[11px] text-muted leading-relaxed">{openEventsNote(unappliedCount)}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="btn-primary flex-1 inline-flex items-center justify-center gap-1.5"
+          disabled={footerLoading !== null || !canFinishDay}
+          onClick={() => onRun('finish', onFinish)}
+        >
+          {finishing ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Finishing…
+            </>
+          ) : (
+            'Finish day'
+          )}
+        </button>
+        <button
+          type="button"
+          className="btn-ghost flex-1 border border-border rounded-lg py-2 inline-flex items-center justify-center gap-1.5"
+          disabled={footerLoading !== null}
+          onClick={() => onRun('discard', onDiscard)}
+        >
+          {discarding ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Discarding…
+            </>
+          ) : (
+            'Discard'
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function JourneyPanel({
   journey,
   onApply,
@@ -256,36 +382,14 @@ export default function JourneyPanel({
   const [footerLoading, setFooterLoading] = useState<'finish' | 'discard' | 'apply_all' | null>(null);
   const [footerError, setFooterError] = useState<string | null>(null);
 
-  if (!journey?.events?.length) {
-    return (
-      <div
-        className={embedded ? 'text-sm text-muted py-8 text-center' : 'panel-glow p-6 text-sm text-muted text-center'}
-      >
-        <Circle className="w-8 h-8 mx-auto mb-2 opacity-30" />
-        No journey draws yet. Use the Shortcuts tab or ask for a journey day.
-      </div>
-    );
-  }
+  if (!journey?.events?.length) return <JourneyEmpty embedded={embedded} />;
 
-  const appliedCount = journey.events.filter((e) => e.applied).length;
-  const unappliedCount = journey.events.filter((e) => !e.applied).length;
+  const appliedCount = journey.events.filter((event) => event.applied).length;
   const total = journey.events.length;
-  const progress = total > 0 ? (appliedCount / total) * 100 : 0;
+  const unappliedCount = total - appliedCount;
+  const progress = (appliedCount / total) * 100;
+  const pendingStatEvents = pendingStatEventIndexes(journey.events);
   const canFinishDay = unappliedCount === 0;
-
-  // Apply events in order until a combat card (combat must be fought before moving on).
-  const pendingStatEvents: number[] = [];
-  for (const ev of journey.events) {
-    if (ev.applied) continue;
-    if (ev.combat) break;
-    pendingStatEvents.push(ev.index);
-  }
-  const applyAll = async () => {
-    for (const index of pendingStatEvents) {
-      const res = await onApply(index);
-      if (res.item_error) throw new Error(res.item_error);
-    }
-  };
 
   const runFooter = async (kind: 'finish' | 'discard' | 'apply_all', action: () => Promise<void>) => {
     setFooterLoading(kind);
@@ -329,72 +433,23 @@ export default function JourneyPanel({
         ))}
       </div>
 
-      {Boolean(journey.pending_recoveries?.length) && (
-        <p className="mt-2 text-xs text-amber-200 leading-relaxed">
-          {journey.pending_recoveries!.map((s) => s[0].toUpperCase() + s.slice(1)).join(', ')} still at 0 after
-          today&apos;s events. Finish day will spend the following day recovering (Core Rulebook p. 16) and restore each
-          to half of maximum (rounded up). One day is lost in total, even if several resources are at 0.
-        </p>
-      )}
+      <JourneyRecoveries recoveries={journey.pending_recoveries} />
       {footerError && (
         <p className="mt-2 text-xs text-red-300 flex items-start gap-1">
           <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           {footerError}
         </p>
       )}
-
-      <div className="sticky bottom-0 bg-panel/95 backdrop-blur-sm mt-2 pt-3 border-t border-border space-y-2">
-        {unappliedCount >= 2 && pendingStatEvents.length >= 1 && (
-          <button
-            type="button"
-            className="btn-primary w-full text-xs"
-            disabled={footerLoading !== null}
-            onClick={() => runFooter('apply_all', applyAll)}
-          >
-            {footerLoading === 'apply_all'
-              ? 'Applying…'
-              : `Apply ${pendingStatEvents.length} event${pendingStatEvents.length === 1 ? '' : 's'} to sheet`}
-          </button>
-        )}
-        {!canFinishDay && (
-          <p className="text-[11px] text-muted leading-relaxed">
-            {unappliedCount} event{unappliedCount === 1 ? '' : 's'} still open. Apply{' '}
-            {unappliedCount === 1 ? 'it' : 'them'} (or Discard) before finishing the day.
-          </p>
-        )}
-        <div className="flex gap-2">
-          <button
-            type="button"
-            className="btn-primary flex-1 inline-flex items-center justify-center gap-1.5"
-            disabled={footerLoading !== null || !canFinishDay}
-            onClick={() => runFooter('finish', onFinish)}
-          >
-            {footerLoading === 'finish' ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Finishing…
-              </>
-            ) : (
-              'Finish day'
-            )}
-          </button>
-          <button
-            type="button"
-            className="btn-ghost flex-1 border border-border rounded-lg py-2 inline-flex items-center justify-center gap-1.5"
-            disabled={footerLoading !== null}
-            onClick={() => runFooter('discard', onDiscard)}
-          >
-            {footerLoading === 'discard' ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Discarding…
-              </>
-            ) : (
-              'Discard'
-            )}
-          </button>
-        </div>
-      </div>
+      <JourneyFooter
+        unappliedCount={unappliedCount}
+        pendingStatEvents={pendingStatEvents}
+        canFinishDay={canFinishDay}
+        footerLoading={footerLoading}
+        onApply={onApply}
+        onFinish={onFinish}
+        onDiscard={onDiscard}
+        onRun={runFooter}
+      />
     </div>
   );
 

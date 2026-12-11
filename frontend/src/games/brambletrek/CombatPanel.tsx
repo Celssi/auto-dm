@@ -150,6 +150,105 @@ function turnLabel(turn: string) {
   return turn;
 }
 
+function linesWithKeys(lines: string[]) {
+  const seen = new Map<string, number>();
+  return lines.map((line) => {
+    const count = (seen.get(line) ?? 0) + 1;
+    seen.set(line, count);
+    return { line, key: `${count}\u0000${line}` };
+  });
+}
+
+function smoresDailyUsed(combat: BrambletrekCombatState) {
+  return combat.ally?.daily_used || combat.smores_daily_used || '';
+}
+
+function smoresTempText(ally: NonNullable<BrambletrekCombatState['ally']>) {
+  if (!ally.temp_hp) return 'No Health value in the book';
+  const turns = ally.temp_hp_turns ?? 0;
+  const suffix = turns === 1 ? '' : 's';
+  return `Temp HP ${ally.temp_hp} (${turns} turn${suffix})`;
+}
+
+function SmoresDailyGrid({
+  ally,
+  dailyUsed,
+  canDaily,
+  loading,
+  onRun,
+}: {
+  ally: NonNullable<BrambletrekCombatState['ally']>;
+  dailyUsed: string;
+  canDaily: boolean;
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        className="btn-ghost w-full text-[11px] border border-border"
+        disabled={loading !== null || !canDaily}
+        onClick={() => onRun('smores_shield')}
+      >
+        {loading === 'smores_shield' ? 'Arming…' : dailyUsed ? `Daily used (${dailyUsed})` : 'Shield you (−3)'}
+      </button>
+      <button
+        type="button"
+        className="btn-ghost w-full text-[11px] border border-border"
+        disabled={loading !== null || !canDaily}
+        onClick={() => onRun('smores_shield_self')}
+      >
+        {loading === 'smores_shield_self' ? 'Arming…' : 'Shield Smores (−3)'}
+      </button>
+      <button
+        type="button"
+        className="btn-ghost w-full text-[11px] border border-border"
+        disabled={loading !== null || !canDaily}
+        onClick={() => onRun('smores_sweet_treat')}
+      >
+        {loading === 'smores_sweet_treat' ? 'Sharing…' : 'Sweet Treat (+2 HP, +1 Morale)'}
+      </button>
+      <button
+        type="button"
+        className="btn-ghost w-full text-[11px] border border-accent/40"
+        disabled={loading !== null}
+        onClick={() => onRun('smores_intercept')}
+      >
+        {ally.intercept_next ? 'Cancel intercept' : 'Intercept next attack'}
+      </button>
+    </div>
+  );
+}
+
+function SmoresTacticHand({
+  ally,
+  loading,
+  onRun,
+}: {
+  ally: NonNullable<BrambletrekCombatState['ally']>;
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  return (
+    <div>
+      <div className="text-[11px] text-muted mb-2">Smores&apos; tactic hand: play one card</div>
+      <div className="grid grid-cols-2 gap-2">
+        {tacticTiles(ally.hand ?? [], ally.hand_previews).map(({ card, key, slot, name, effect }) => (
+          <TacticCardButton
+            key={key}
+            card={card}
+            name={name}
+            effect={effect}
+            disabled={loading !== null}
+            onClick={() => onRun('play_smores_tactic', slot)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function SmoresStatus({
   combat,
   isActive,
@@ -165,74 +264,22 @@ function SmoresStatus({
 }) {
   const ally = combat.ally;
   if (!ally || ally.id !== 'smores') return null;
-  const dailyUsed = ally.daily_used || combat.smores_daily_used || '';
+  const dailyUsed = smoresDailyUsed(combat);
   const canDaily = isActive && !dailyUsed;
+  const showHand = isActive && turn === 'smores' && (ally.hand?.length ?? 0) > 0;
   return (
     <div className="rounded-lg border border-accent/30 bg-bg/40 p-2 space-y-2">
       <div className="text-[11px] flex items-center justify-between gap-2">
         <span>Smores (ally)</span>
-        <span className="text-muted">
-          {ally.temp_hp
-            ? `Temp HP ${ally.temp_hp} (${ally.temp_hp_turns ?? 0} turn${(ally.temp_hp_turns ?? 0) === 1 ? '' : 's'})`
-            : 'No Health value in the book'}
-        </span>
+        <span className="text-muted">{smoresTempText(ally)}</span>
       </div>
       <p className="text-[11px] text-muted leading-relaxed">
         He acts after you. Draw and play his tactics as if he is another player (CDE p. 110).
       </p>
       {isActive && (
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            className="btn-ghost w-full text-[11px] border border-border"
-            disabled={loading !== null || !canDaily}
-            onClick={() => onRun('smores_shield')}
-          >
-            {loading === 'smores_shield' ? 'Arming…' : dailyUsed ? `Daily used (${dailyUsed})` : 'Shield you (−3)'}
-          </button>
-          <button
-            type="button"
-            className="btn-ghost w-full text-[11px] border border-border"
-            disabled={loading !== null || !canDaily}
-            onClick={() => onRun('smores_shield_self')}
-          >
-            {loading === 'smores_shield_self' ? 'Arming…' : 'Shield Smores (−3)'}
-          </button>
-          <button
-            type="button"
-            className="btn-ghost w-full text-[11px] border border-border"
-            disabled={loading !== null || !canDaily}
-            onClick={() => onRun('smores_sweet_treat')}
-          >
-            {loading === 'smores_sweet_treat' ? 'Sharing…' : 'Sweet Treat (+2 HP, +1 Morale)'}
-          </button>
-          <button
-            type="button"
-            className="btn-ghost w-full text-[11px] border border-accent/40"
-            disabled={loading !== null}
-            onClick={() => onRun('smores_intercept')}
-          >
-            {ally.intercept_next ? 'Cancel intercept' : 'Intercept next attack'}
-          </button>
-        </div>
+        <SmoresDailyGrid ally={ally} dailyUsed={dailyUsed} canDaily={canDaily} loading={loading} onRun={onRun} />
       )}
-      {isActive && turn === 'smores' && (ally.hand?.length ?? 0) > 0 && (
-        <div>
-          <div className="text-[11px] text-muted mb-2">Smores&apos; tactic hand: play one card</div>
-          <div className="grid grid-cols-2 gap-2">
-            {tacticTiles(ally.hand ?? [], ally.hand_previews).map(({ card, key, slot, name, effect }) => (
-              <TacticCardButton
-                key={key}
-                card={card}
-                name={name}
-                effect={effect}
-                disabled={loading !== null}
-                onClick={() => onRun('play_smores_tactic', slot)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {showHand && <SmoresTacticHand ally={ally} loading={loading} onRun={onRun} />}
     </div>
   );
 }
@@ -280,6 +327,78 @@ function CombatInitiative({ initiative }: { initiative: BrambletrekCombatState['
   );
 }
 
+function playerChoiceFlags(combat: BrambletrekCombatState, isActive: boolean, turn: string) {
+  const mustDiscard = combat.must_discard ?? 0;
+  const playerTurn = isActive && turn === 'player';
+  const showHand = playerTurn && (combat.tactic_hand?.length ?? 0) > 0;
+  const showSearch = playerTurn && Boolean(combat.can_search_item) && !combat.item_used_this_phase;
+  const showItems = (combat.combat_items?.length ?? 0) > 0;
+  return { mustDiscard, showHand, showSearch, showItems };
+}
+
+function tacticHandLabel(mustDiscard: number, round: number) {
+  if (mustDiscard > 0) {
+    const plural = mustDiscard > 1 ? 's' : '';
+    return `Discard ${mustDiscard} card${plural} first`;
+  }
+  return `Tactic hand (round ${round}): play one card`;
+}
+
+function PlayerTacticHand({
+  combat,
+  mustDiscard,
+  loading,
+  onRun,
+}: {
+  combat: BrambletrekCombatState;
+  mustDiscard: number;
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  const pool = combat.discard_pool;
+  const poolSet = pool ? new Set(pool) : null;
+  const discardable = (card: string) => !poolSet || poolSet.has(card);
+  return (
+    <div>
+      <div className="text-[11px] text-muted mb-2 flex items-center gap-1">
+        <Shield className="w-3 h-3" />
+        {tacticHandLabel(mustDiscard, combat.round ?? 1)}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {tacticTiles(combat.tactic_hand ?? [], combat.tactic_previews).map(({ card, key, slot, name, effect }) => (
+          <TacticCardButton
+            key={key}
+            card={card}
+            name={name}
+            effect={effect}
+            disabled={loading !== null || (mustDiscard > 0 && !discardable(card))}
+            onClick={() => onRun(mustDiscard > 0 ? 'discard_tactic' : 'play_tactic', slot)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SearchItemButton({
+  loading,
+  onRun,
+}: {
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  return (
+    <button
+      type="button"
+      className="btn-ghost w-full text-xs border border-accent/30"
+      disabled={loading !== null}
+      onClick={() => onRun('search_item')}
+    >
+      {loading === 'search_item' ? 'Searching…' : 'Search for item (once per phase)'}
+    </button>
+  );
+}
+
 function CombatPlayerChoices({
   combat,
   isActive,
@@ -293,48 +412,142 @@ function CombatPlayerChoices({
   loading: string | null;
   onRun: (action: string, handIndex?: number) => Promise<void>;
 }) {
-  const mustDiscard = combat.must_discard ?? 0;
-  const showHand = isActive && turn === 'player' && (combat.tactic_hand?.length ?? 0) > 0;
-  const discardable = (card: string) => !combat.discard_pool || combat.discard_pool.includes(card);
-  const showSearch = isActive && turn === 'player' && combat.can_search_item && !combat.item_used_this_phase;
+  const { mustDiscard, showHand, showSearch, showItems } = playerChoiceFlags(combat, isActive, turn);
   return (
     <>
-      {showHand && (
-        <div>
-          <div className="text-[11px] text-muted mb-2 flex items-center gap-1">
-            <Shield className="w-3 h-3" />
-            {mustDiscard > 0
-              ? `Discard ${mustDiscard} card${mustDiscard > 1 ? 's' : ''} first`
-              : `Tactic hand (round ${combat.round ?? 1}): play one card`}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {tacticTiles(combat.tactic_hand ?? [], combat.tactic_previews).map(({ card, key, slot, name, effect }) => (
-              <TacticCardButton
-                key={key}
-                card={card}
-                name={name}
-                effect={effect}
-                disabled={loading !== null || (mustDiscard > 0 && !discardable(card))}
-                onClick={() => onRun(mustDiscard > 0 ? 'discard_tactic' : 'play_tactic', slot)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-      {showSearch && (
-        <button
-          type="button"
-          className="btn-ghost w-full text-xs border border-accent/30"
-          disabled={loading !== null}
-          onClick={() => onRun('search_item')}
-        >
-          {loading === 'search_item' ? 'Searching…' : 'Search for item (once per phase)'}
-        </button>
-      )}
-      {(combat.combat_items?.length ?? 0) > 0 && (
-        <div className="text-[11px] text-muted">Items found: {combat.combat_items?.join(', ')}</div>
-      )}
+      {showHand && <PlayerTacticHand combat={combat} mustDiscard={mustDiscard} loading={loading} onRun={onRun} />}
+      {showSearch && <SearchItemButton loading={loading} onRun={onRun} />}
+      {showItems && <div className="text-[11px] text-muted">Items found: {combat.combat_items?.join(', ')}</div>}
     </>
+  );
+}
+
+function busyText(loading: string | null, action: string, busy: string, idle: string) {
+  return loading === action ? busy : idle;
+}
+
+function showPlayerRound(turn: string, combat: BrambletrekCombatState) {
+  return turn === 'player' && Boolean(combat.needs_new_round);
+}
+
+function showSmoresRound(turn: string, combat: BrambletrekCombatState) {
+  return turn === 'smores' && Boolean(combat.ally?.needs_new_round);
+}
+
+function showEolanTurn(isFinale: boolean, turn: string) {
+  return isFinale && turn === 'eolan';
+}
+
+function PlayerRoundButtons({
+  loading,
+  onRun,
+}: {
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        className="btn-primary w-full text-xs"
+        disabled={loading !== null}
+        onClick={() => onRun('new_round')}
+      >
+        {busyText(loading, 'new_round', 'Drawing…', 'Round 2: draw 4 cards')}
+      </button>
+      <button
+        type="button"
+        className="btn-ghost w-full text-xs border border-border"
+        disabled={loading !== null}
+        onClick={() => onRun('retreat')}
+      >
+        {busyText(loading, 'retreat', 'Retreating…', 'Retreat')}
+      </button>
+    </div>
+  );
+}
+
+function AdvancePhaseButton({
+  loading,
+  onRun,
+}: {
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  return (
+    <button
+      type="button"
+      className="btn-primary w-full text-xs"
+      disabled={loading !== null}
+      onClick={() => onRun('advance_phase')}
+    >
+      {busyText(loading, 'advance_phase', 'Advancing…', 'Advance to next phase')}
+    </button>
+  );
+}
+
+function SmoresRoundButton({
+  loading,
+  onRun,
+}: {
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  return (
+    <button
+      type="button"
+      className="btn-primary w-full text-xs"
+      disabled={loading !== null}
+      onClick={() => onRun('smores_new_round')}
+    >
+      {busyText(loading, 'smores_new_round', 'Drawing…', "Draw Smores' 4 tactic cards")}
+    </button>
+  );
+}
+
+function OpponentTurnButton({
+  loading,
+  onRun,
+}: {
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  const busy = loading === 'opponent_turn';
+  return (
+    <button
+      type="button"
+      className="btn-primary w-full text-xs"
+      disabled={loading !== null}
+      onClick={() => onRun('opponent_turn')}
+    >
+      {busy ? (
+        <>
+          <Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1" />
+          Opponent acts…
+        </>
+      ) : (
+        'Resolve opponent turn'
+      )}
+    </button>
+  );
+}
+
+function EolanTurnButton({
+  loading,
+  onRun,
+}: {
+  loading: string | null;
+  onRun: (action: string, handIndex?: number) => Promise<void>;
+}) {
+  return (
+    <button
+      type="button"
+      className="btn-ghost w-full text-xs border border-accent/40"
+      disabled={loading !== null}
+      onClick={() => onRun('eolan_turn')}
+    >
+      {busyText(loading, 'eolan_turn', 'Eolan acts…', "Resolve Eolan's turn")}
+    </button>
   );
 }
 
@@ -356,73 +569,11 @@ function CombatTurnButtons({
   if (!isActive) return null;
   return (
     <div className="flex flex-col gap-2">
-      {turn === 'player' && combat.needs_new_round && (
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            className="btn-primary w-full text-xs"
-            disabled={loading !== null}
-            onClick={() => onRun('new_round')}
-          >
-            {loading === 'new_round' ? 'Drawing…' : 'Round 2: draw 4 cards'}
-          </button>
-          <button
-            type="button"
-            className="btn-ghost w-full text-xs border border-border"
-            disabled={loading !== null}
-            onClick={() => onRun('retreat')}
-          >
-            {loading === 'retreat' ? 'Retreating…' : 'Retreat'}
-          </button>
-        </div>
-      )}
-      {combat.can_advance_phase && (
-        <button
-          type="button"
-          className="btn-primary w-full text-xs"
-          disabled={loading !== null}
-          onClick={() => onRun('advance_phase')}
-        >
-          {loading === 'advance_phase' ? 'Advancing…' : 'Advance to next phase'}
-        </button>
-      )}
-      {turn === 'smores' && combat.ally?.needs_new_round && (
-        <button
-          type="button"
-          className="btn-primary w-full text-xs"
-          disabled={loading !== null}
-          onClick={() => onRun('smores_new_round')}
-        >
-          {loading === 'smores_new_round' ? 'Drawing…' : "Draw Smores' 4 tactic cards"}
-        </button>
-      )}
-      {turn === 'opponent' && (
-        <button
-          type="button"
-          className="btn-primary w-full text-xs"
-          disabled={loading !== null}
-          onClick={() => onRun('opponent_turn')}
-        >
-          {loading === 'opponent_turn' ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1" />
-              Opponent acts…
-            </>
-          ) : (
-            'Resolve opponent turn'
-          )}
-        </button>
-      )}
-      {isFinale && turn === 'eolan' && (
-        <button
-          type="button"
-          className="btn-ghost w-full text-xs border border-accent/40"
-          disabled={loading !== null}
-          onClick={() => onRun('eolan_turn')}
-        >
-          {loading === 'eolan_turn' ? 'Eolan acts…' : "Resolve Eolan's turn"}
-        </button>
-      )}
+      {showPlayerRound(turn, combat) && <PlayerRoundButtons loading={loading} onRun={onRun} />}
+      {combat.can_advance_phase && <AdvancePhaseButton loading={loading} onRun={onRun} />}
+      {showSmoresRound(turn, combat) && <SmoresRoundButton loading={loading} onRun={onRun} />}
+      {turn === 'opponent' && <OpponentTurnButton loading={loading} onRun={onRun} />}
+      {showEolanTurn(isFinale, turn) && <EolanTurnButton loading={loading} onRun={onRun} />}
     </div>
   );
 }
@@ -464,9 +615,8 @@ function CombatOutcome({ combat, error }: { combat: BrambletrekCombatState; erro
       )}
       {(combat.log?.length ?? 0) > 0 && (
         <div className="text-[11px] text-muted space-y-1 max-h-32 overflow-y-auto border-t border-border pt-2">
-          {(combat.log ?? []).map((line, i) => (
-            // eslint-disable-next-line react/no-array-index-key -- log lines repeat
-            <p key={`${i}-${line}`} className="leading-relaxed">
+          {linesWithKeys(combat.log ?? []).map(({ line, key }) => (
+            <p key={key} className="leading-relaxed">
               {line.replace(/\*\*/g, '')}
             </p>
           ))}

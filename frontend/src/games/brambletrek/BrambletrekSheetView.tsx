@@ -8,6 +8,32 @@ interface Props {
   summary?: Record<string, unknown>;
 }
 
+function bandText(summary: Record<string, unknown> | undefined, key: string, fallback: unknown) {
+  return String(summary?.[key] || fallback || EMPTY_FIELD);
+}
+
+function BrambletrekFlags({ c }: { c: BrambletrekCharacter }) {
+  const extraTactics = Number(c.extra_tactics_next_combat || 0);
+  const damageBonus = Number(c.next_combat_damage_bonus || 0);
+  const damageReduction = Number(c.next_combat_damage_reduction || 0);
+  return (
+    <>
+      {c.oracle_relic ? <p className="text-xs text-accent">Oracle relic: yes</p> : null}
+      {extraTactics > 0 ? <p className="text-xs text-accent">Next battle: +{extraTactics} tactic at start</p> : null}
+      {damageBonus > 0 ? <p className="text-xs text-accent">Next battle: +{damageBonus} damage</p> : null}
+      {damageReduction > 0 ? (
+        <p className="text-xs text-accent">Next battle: -{damageReduction} damage taken per hit</p>
+      ) : null}
+      {c.notes ? (
+        <div>
+          <div className="sheet-label">Journal notes</div>
+          <p className="text-gray-300 mt-0.5 whitespace-pre-wrap">{String(c.notes)}</p>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function ResourceBar({ id, label, value }: { id: string; label: string; value: number }) {
   const pct = statPercent(value);
   return (
@@ -27,11 +53,11 @@ function ResourceBar({ id, label, value }: { id: string; label: string; value: n
 }
 
 export default function BrambletrekSheetView({ character: c, summary }: Props) {
-  const reason = String(summary?.reason || c.reason_band || EMPTY_FIELD);
-  const background = String(summary?.background || c.background_band || EMPTY_FIELD);
-  const trinket = String(summary?.trinket || c.trinket_band || EMPTY_FIELD);
-  const legacy = String(summary?.legacy || c.legacy || EMPTY_FIELD);
-  const adventure = String(summary?.active_adventure_label || c.active_adventure || EMPTY_FIELD);
+  const reason = bandText(summary, 'reason', c.reason_band);
+  const background = bandText(summary, 'background', c.background_band);
+  const trinket = bandText(summary, 'trinket', c.trinket_band);
+  const legacy = bandText(summary, 'legacy', c.legacy);
+  const adventure = bandText(summary, 'active_adventure_label', c.active_adventure);
 
   return (
     <div className="space-y-4">
@@ -67,24 +93,7 @@ export default function BrambletrekSheetView({ character: c, summary }: Props) {
           <div className="sheet-label">Active adventure</div>
           <p className="text-gray-200 mt-0.5">{adventure}</p>
         </div>
-        {c.oracle_relic ? <p className="text-xs text-accent">Oracle relic: yes</p> : null}
-        {Number(c.extra_tactics_next_combat || 0) > 0 ? (
-          <p className="text-xs text-accent">Next battle: +{Number(c.extra_tactics_next_combat)} tactic at start</p>
-        ) : null}
-        {Number(c.next_combat_damage_bonus || 0) > 0 ? (
-          <p className="text-xs text-accent">Next battle: +{Number(c.next_combat_damage_bonus)} damage</p>
-        ) : null}
-        {Number(c.next_combat_damage_reduction || 0) > 0 ? (
-          <p className="text-xs text-accent">
-            Next battle: -{Number(c.next_combat_damage_reduction)} damage taken per hit
-          </p>
-        ) : null}
-        {c.notes ? (
-          <div>
-            <div className="sheet-label">Journal notes</div>
-            <p className="text-gray-300 mt-0.5 whitespace-pre-wrap">{String(c.notes)}</p>
-          </div>
-        ) : null}
+        <BrambletrekFlags c={c} />
       </section>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { m, AnimatePresence } from '../../lib/framer';
 import { MessageSquare, Swords, UserRound, Wrench } from 'lucide-react';
@@ -24,6 +24,33 @@ import { useViewport } from '../../hooks/useViewport';
 
 type PlayPane = 'chat' | 'sheet' | 'tools';
 type TabletSide = 'sheet' | 'tools';
+
+function keyedChatMessages(messages: ChatMessage[]) {
+  const seen = new Map<string, number>();
+  return messages.map((msg) => {
+    const id = `${msg.role}\u0000${msg.content}`;
+    const count = (seen.get(id) ?? 0) + 1;
+    seen.set(id, count);
+    return { msg, key: `${count}\u0000${id}` };
+  });
+}
+
+function rosterProps(world: PlayState['world'], worldLoading: boolean, worldError: boolean) {
+  return {
+    npcs: world?.npcs ?? [],
+    locations: world?.locations ?? [],
+    loading: Boolean(worldLoading && !world),
+    error: Boolean(worldError && !world),
+  };
+}
+
+function storyStage(playerProgress: PlayerProgress | null) {
+  return playerProgress?.stage?.trim() ?? '';
+}
+
+function completedBeats(playerProgress: PlayerProgress | null, stage: string) {
+  return (playerProgress?.completed_beats ?? []).filter((beat) => beat.trim() !== stage);
+}
 
 interface Props {
   state: PlayState;
@@ -267,23 +294,37 @@ export default function PlaySessionView({
   );
 }
 
+function phoneCombatAdjustment(phoneReady: boolean, combatActive: boolean, combatOpenedTools: boolean) {
+  // A fight starts on the phone: show Tools so the Combat tab is right there.
+  if (phoneReady && combatActive && !combatOpenedTools) return 'open';
+  if (phoneReady && !combatActive && combatOpenedTools) return 'close';
+  return 'keep';
+}
+
+function paneVisibility(viewport: ReturnType<typeof useViewport>, tabletSide: TabletSide, phonePane: PlayPane) {
+  const desktop = viewport === 'desktop';
+  const tablet = viewport === 'tablet';
+  const phone = viewport === 'phone';
+  return {
+    showSheet: desktop || (tablet && tabletSide === 'sheet') || (phone && phonePane === 'sheet'),
+    showChat: !phone || phonePane === 'chat',
+    showTools: desktop || (tablet && tabletSide === 'tools') || (phone && phonePane === 'tools'),
+  };
+}
+
 function usePlayPanes(sessionLoaded: boolean, combatActive: boolean) {
   const viewport = useViewport();
   const [phonePane, setPhonePane] = useState<PlayPane>('chat');
   const [tabletSide, setTabletSide] = useState<TabletSide>('tools');
-  const switchedCombatRef = useRef(false);
-
-  // A fight starts: put the phone on the Tools pane so the Combat tab is right there.
-  // Tablet and desktop keep their panes, the Tools panel is already visible there.
-  useEffect(() => {
-    if (!sessionLoaded || viewport !== 'phone') return;
-    if (combatActive && !switchedCombatRef.current) {
-      switchedCombatRef.current = true;
-      setPhonePane('tools');
-    } else if (!combatActive) {
-      switchedCombatRef.current = false;
-    }
-  }, [sessionLoaded, viewport, combatActive]);
+  const [combatOpenedTools, setCombatOpenedTools] = useState(false);
+  const phoneReady = sessionLoaded && viewport === 'phone';
+  const combatAdjustment = phoneCombatAdjustment(phoneReady, combatActive, combatOpenedTools);
+  if (combatAdjustment === 'open') {
+    setCombatOpenedTools(true);
+    setPhonePane('tools');
+  } else if (combatAdjustment === 'close') {
+    setCombatOpenedTools(false);
+  }
 
   return {
     viewport,
@@ -291,15 +332,7 @@ function usePlayPanes(sessionLoaded: boolean, combatActive: boolean) {
     tabletSide,
     setPhonePane,
     setTabletSide,
-    showSheet:
-      viewport === 'desktop' ||
-      (viewport === 'tablet' && tabletSide === 'sheet') ||
-      (viewport === 'phone' && phonePane === 'sheet'),
-    showChat: viewport !== 'phone' || phonePane === 'chat',
-    showTools:
-      viewport === 'desktop' ||
-      (viewport === 'tablet' && tabletSide === 'tools') ||
-      (viewport === 'phone' && phonePane === 'tools'),
+    ...paneVisibility(viewport, tabletSide, phonePane),
   };
 }
 
@@ -405,6 +438,69 @@ function PlayPaneBar({ active, onChange }: { active: PlayPane; onChange: (pane: 
   );
 }
 
+function CharacterPanelLinks({
+  character,
+  characterId,
+  onRebuildSheet,
+}: {
+  character: Character | null;
+  characterId: string;
+  onRebuildSheet?: () => void;
+}) {
+  const showRebuild = Boolean(onRebuildSheet) && Boolean(characterId);
+  const showSheet = Boolean(character) && Boolean(characterId);
+  return (
+    <div className="flex items-center gap-2 shrink-0">
+      {showRebuild && onRebuildSheet && (
+        <button
+          type="button"
+          className="text-[10px] text-accent/80 hover:text-accent hover:underline"
+          onClick={onRebuildSheet}
+        >
+          Rebuild sheet
+        </button>
+      )}
+      {showSheet && (
+        <Link
+          to={`/characters/${characterId}`}
+          className="text-[10px] text-accent/80 hover:text-accent hover:underline"
+        >
+          Full sheet
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function StorySoFar({ playerProgress }: { playerProgress: PlayerProgress | null }) {
+  const stage = storyStage(playerProgress);
+  const completed = completedBeats(playerProgress, stage);
+  const adventureComplete = Boolean(playerProgress?.adventure_complete);
+  const stageText = playerProgress?.stage;
+  return (
+    <div className="rounded-lg border border-border bg-bg/40 p-3 space-y-2 shrink-0">
+      <p className="section-heading">Story so far</p>
+      {adventureComplete ? (
+        <p className="text-sm text-accent">Adventure complete.</p>
+      ) : stageText ? (
+        <p className="text-sm text-muted">{stageText}</p>
+      ) : (
+        <p className="text-sm text-muted italic">Play to discover what happens next.</p>
+      )}
+      {completed.length > 0 ? (
+        <ul className="text-xs text-gray-300 space-y-1 list-disc list-inside">
+          {completed.map((beat) => (
+            <li key={beat}>{beat}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted italic">No beats completed yet.</p>
+      )}
+      <p className="text-[10px] text-muted leading-relaxed">The DM knows more than you see here.</p>
+    </div>
+  );
+}
+
 function PlayCharacterPanel({
   character,
   characterId,
@@ -428,32 +524,11 @@ function PlayCharacterPanel({
   onToggleHeroicInspiration?: (next: boolean) => void;
   onMarkItemSpent?: (card: string) => Promise<void>;
 }) {
-  const stage = playerProgress?.stage?.trim() ?? '';
-  // Avoid repeating the current stage as a one-item beat list.
-  const completed = (playerProgress?.completed_beats ?? []).filter((beat) => beat.trim() !== stage);
   return (
     <aside className="panel-glow overflow-y-auto p-3 flex flex-col gap-3 min-h-0 flex-1">
       <div className="flex items-center justify-between gap-2 shrink-0">
         <h2 className="section-heading">Character</h2>
-        <div className="flex items-center gap-2 shrink-0">
-          {onRebuildSheet && characterId && (
-            <button
-              type="button"
-              className="text-[10px] text-accent/80 hover:text-accent hover:underline"
-              onClick={onRebuildSheet}
-            >
-              Rebuild sheet
-            </button>
-          )}
-          {character && characterId && (
-            <Link
-              to={`/characters/${characterId}`}
-              className="text-[10px] text-accent/80 hover:text-accent hover:underline"
-            >
-              Full sheet
-            </Link>
-          )}
-        </div>
+        <CharacterPanelLinks character={character} characterId={characterId} onRebuildSheet={onRebuildSheet} />
       </div>
       {character ? (
         <PlayCharacterSidebar
@@ -465,32 +540,8 @@ function PlayCharacterPanel({
       ) : (
         <p className="text-sm text-muted">Loading…</p>
       )}
-      <div className="rounded-lg border border-border bg-bg/40 p-3 space-y-2 shrink-0">
-        <p className="section-heading">Story so far</p>
-        {playerProgress?.adventure_complete ? (
-          <p className="text-sm text-accent">Adventure complete.</p>
-        ) : playerProgress?.stage ? (
-          <p className="text-sm text-muted">{playerProgress.stage}</p>
-        ) : (
-          <p className="text-sm text-muted italic">Play to discover what happens next.</p>
-        )}
-        {completed.length > 0 ? (
-          <ul className="text-xs text-gray-300 space-y-1 list-disc list-inside">
-            {completed.map((beat) => (
-              <li key={beat}>{beat}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-xs text-muted italic">No beats completed yet.</p>
-        )}
-        <p className="text-[10px] text-muted leading-relaxed">The DM knows more than you see here.</p>
-      </div>
-      <WorldRosterPanel
-        npcs={world?.npcs ?? []}
-        locations={world?.locations ?? []}
-        loading={worldLoading && !world}
-        error={worldError && !world}
-      />
+      <StorySoFar playerProgress={playerProgress} />
+      <WorldRosterPanel {...rosterProps(world, worldLoading, worldError)} />
     </aside>
   );
 }
@@ -574,9 +625,9 @@ function PlayChatArea({
           onStartNextAdventure={onStartNextAdventure}
         />
         <AnimatePresence initial={false}>
-          {messages.map((msg, index) => (
+          {keyedChatMessages(messages).map(({ msg, key }) => (
             <m.div
-              key={`msg-${index}-${msg.role}`}
+              key={key}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.25 }}
@@ -592,7 +643,7 @@ function PlayChatArea({
                 {msg.role === 'assistant' && (
                   <div className="text-[10px] uppercase tracking-wider text-accent/70 mb-1.5 font-medium">DM</div>
                 )}
-                <ErrorBoundary key={`${index}-${msg.role}`}>
+                <ErrorBoundary key={key}>
                   <ChatMarkdown content={msg.content} entities={journalEntities} />
                 </ErrorBoundary>
               </div>
@@ -698,6 +749,87 @@ function AdventureCompleteBanner({
   );
 }
 
+function reactionPromptText(prompt: string | undefined, target: string | undefined) {
+  if (prompt) return prompt;
+  const targetNote = target ? ` (${target})` : '';
+  return `A reaction is available${targetNote}. Do you want to use it?`;
+}
+
+function chatInputPlaceholder(busy: boolean) {
+  return busy ? 'Queue the next message…' : 'What do you do?';
+}
+
+function chatSendLabel(busy: boolean) {
+  return busy ? 'Queue' : 'Send';
+}
+
+function queueStatusText(loading: boolean, queuedCount: number) {
+  const lead = loading
+    ? 'The DM is still writing. You can queue the next message.'
+    : 'Finishing the last reply. Your message is queued.';
+  return queuedCount > 0 ? `${lead} ${queuedCount} waiting.` : lead;
+}
+
+function ReactionPromptCard({
+  prompt,
+  target,
+  loading,
+  onConfirm,
+  onDecline,
+}: {
+  prompt?: string;
+  target?: string;
+  loading: boolean;
+  onConfirm?: () => void;
+  onDecline?: () => void;
+}) {
+  return (
+    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+      <p className="text-muted mb-2">{reactionPromptText(prompt, target)}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary text-xs" onClick={onConfirm} disabled={loading}>
+          Use reaction
+        </button>
+        <button type="button" className="btn-ghost text-xs" onClick={onDecline} disabled={loading}>
+          Save it
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SpellConfirmCard({
+  spellConfirm,
+  loading,
+  onConfirm,
+  onCancel,
+}: {
+  spellConfirm: SpellConfirmation;
+  loading: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const freeNote = spellConfirm.free_use ? ' Magic Initiate free cast, no slot.' : '';
+  const freeLabel = spellConfirm.free_use ? ' (free)' : '';
+  return (
+    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+      <p className="text-muted mb-2">
+        Cast <span className="font-semibold text-gray-100">{displayLabel(spellConfirm.suggested)}</span> (you wrote “
+        {displayLabel(spellConfirm.requested)}”)?{freeNote}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary text-xs" onClick={onConfirm} disabled={loading}>
+          Cast {displayLabel(spellConfirm.suggested)}
+          {freeLabel}
+        </button>
+        <button type="button" className="btn-ghost text-xs" onClick={onCancel} disabled={loading}>
+          No, narrative only
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function PlayChatInput({
   input,
   loading,
@@ -727,44 +859,30 @@ function PlayChatInput({
   onConfirmReaction?: () => void;
   onDeclineReaction?: () => void;
 }) {
+  const busy = loading || sheetUpdating;
+  const showQueue = loading || queuedCount > 0;
+  const showSheetUpdate = sheetUpdating && !loading;
   return (
     <div className="border-t border-border p-3 space-y-2 shrink-0 bg-panel/50">
       {chatError && (
         <p className="text-sm text-danger rounded-lg border border-danger/30 bg-danger/10 px-3 py-2">{chatError}</p>
       )}
       {reactionPrompt && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          <p className="text-muted mb-2">
-            {reactionPrompt.prompt ||
-              `A reaction is available${reactionPrompt.target ? ` (${reactionPrompt.target})` : ''}. Do you want to use it?`}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-primary text-xs" onClick={onConfirmReaction} disabled={loading}>
-              Use reaction
-            </button>
-            <button type="button" className="btn-ghost text-xs" onClick={onDeclineReaction} disabled={loading}>
-              Save it
-            </button>
-          </div>
-        </div>
+        <ReactionPromptCard
+          prompt={reactionPrompt.prompt}
+          target={reactionPrompt.target}
+          loading={loading}
+          onConfirm={onConfirmReaction}
+          onDecline={onDeclineReaction}
+        />
       )}
       {spellConfirm && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          <p className="text-muted mb-2">
-            Cast <span className="font-semibold text-gray-100">{displayLabel(spellConfirm.suggested)}</span> (you wrote
-            “{displayLabel(spellConfirm.requested)}”)?
-            {spellConfirm.free_use ? ' Magic Initiate free cast, no slot.' : ''}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-primary text-xs" onClick={onConfirmSpellCast} disabled={loading}>
-              Cast {displayLabel(spellConfirm.suggested)}
-              {spellConfirm.free_use ? ' (free)' : ''}
-            </button>
-            <button type="button" className="btn-ghost text-xs" onClick={onCancelSpellCast} disabled={loading}>
-              No, narrative only
-            </button>
-          </div>
-        </div>
+        <SpellConfirmCard
+          spellConfirm={spellConfirm}
+          loading={loading}
+          onConfirm={onConfirmSpellCast}
+          onCancel={onCancelSpellCast}
+        />
       )}
       <div className="flex gap-2">
         <input
@@ -772,22 +890,15 @@ function PlayChatInput({
           value={input}
           onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && onSend()}
-          placeholder={loading || sheetUpdating ? 'Queue the next message…' : 'What do you do?'}
+          placeholder={chatInputPlaceholder(busy)}
           aria-label="Message to the DM"
         />
         <button type="button" className="btn-primary px-5 py-2.5 shrink-0" onClick={onSend} disabled={!input.trim()}>
-          {loading || sheetUpdating ? 'Queue' : 'Send'}
+          {chatSendLabel(busy)}
         </button>
       </div>
-      {(loading || queuedCount > 0) && (
-        <p className="text-xs text-muted">
-          {loading
-            ? 'The DM is still writing. You can queue the next message.'
-            : 'Finishing the last reply. Your message is queued.'}
-          {queuedCount > 0 ? ` ${queuedCount} waiting.` : ''}
-        </p>
-      )}
-      {sheetUpdating && !loading && <p className="text-xs text-muted">Updating sheet in the background…</p>}
+      {showQueue && <p className="text-xs text-muted">{queueStatusText(loading, queuedCount)}</p>}
+      {showSheetUpdate && <p className="text-xs text-muted">Updating sheet in the background…</p>}
     </div>
   );
 }

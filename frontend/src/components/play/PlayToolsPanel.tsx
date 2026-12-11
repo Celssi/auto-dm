@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api/client';
 import type { AuditEvent, CombatStateSnapshot, Shortcut, Source, StoryMode } from '../../api/client';
 import type { DragonkeepState, PendingJourney, BrambletrekCombatState } from '../../types';
@@ -18,6 +18,20 @@ import PlayToolsShell from './PlayToolsShell';
 import SegmentedControl from '../ui/forms/SegmentedControl';
 
 const BASE_LOG_TABS: PlayLogTab[] = ['lonelog', 'audit'];
+
+function ToolsLog({
+  initialTab,
+  combatForced,
+  children,
+}: {
+  initialTab: PlayLogTab;
+  combatForced: boolean;
+  children: (activeLogTab: PlayLogTab, setLogTab: (tab: PlayLogTab) => void) => ReactNode;
+}) {
+  const [logTab, setLogTab] = useState(initialTab);
+  const activeLogTab = combatForced ? 'combat' : logTab;
+  return children(activeLogTab, setLogTab);
+}
 
 interface Props {
   gameId: string;
@@ -91,17 +105,10 @@ export default function PlayToolsPanel({
     }
   }
   const tabs: PlayLogTab[] = [...toolTabs, ...BASE_LOG_TABS];
-  const [logTab, setLogTab] = useState<PlayLogTab>(toolTabs[0] ?? 'lonelog');
   const combatForced = brambletrekCombat?.status === 'active' && tabs.includes('combat');
-  const activeLogTab = combatForced ? 'combat' : logTab;
   const [deckRemaining, setDeckRemaining] = useState(52);
   const journeyKey = pendingJourney?.events?.map((e) => e.card).join('|') ?? '';
-
-  // New journey draws: open the Journey tab so Apply / Finish day are right there.
-  useEffect(() => {
-    if (journeyKey && tabs.includes('journey')) setLogTab('journey');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [journeyKey]);
+  const defaultLogTab: PlayLogTab = journeyKey && tabs.includes('journey') ? 'journey' : (toolTabs[0] ?? 'lonelog');
   const [shortcutLoading, setShortcutLoading] = useState<string | null>(null);
 
   useEffect(() => {
@@ -134,58 +141,62 @@ export default function PlayToolsPanel({
   };
 
   return (
-    <PlayToolsShell>
-      <div className="shrink-0 mb-2">
-        <div className="section-heading mb-1.5">Story</div>
-        <SegmentedControl
-          value={storyMode}
-          onChange={(value) => onStoryModeChange(value as StoryMode)}
-          options={[
-            { value: 'player', label: 'Facilitator' },
-            { value: 'ai_narrator', label: 'AI narrator' },
-          ]}
-        />
-        <p className="text-[11px] text-muted mt-1.5 leading-relaxed">
-          {storyMode === 'ai_narrator'
-            ? 'Shortcuts and chat get short scene prose after the mechanics.'
-            : 'Mechanics and rules help only. No invented story beats.'}
-        </p>
-      </div>
-      {config.usesCombatPanel && combatState?.status === 'active' && (
-        <CombatPanel state={combatState} onAction={onCombatAction} />
+    <ToolsLog key={journeyKey} initialTab={defaultLogTab} combatForced={combatForced}>
+      {(activeLogTab, setLogTab) => (
+        <PlayToolsShell>
+          <div className="shrink-0 mb-2">
+            <div className="section-heading mb-1.5">Story</div>
+            <SegmentedControl
+              value={storyMode}
+              onChange={(value) => onStoryModeChange(value as StoryMode)}
+              options={[
+                { value: 'player', label: 'Facilitator' },
+                { value: 'ai_narrator', label: 'AI narrator' },
+              ]}
+            />
+            <p className="text-[11px] text-muted mt-1.5 leading-relaxed">
+              {storyMode === 'ai_narrator'
+                ? 'Shortcuts and chat get short scene prose after the mechanics.'
+                : 'Mechanics and rules help only. No invented story beats.'}
+            </p>
+          </div>
+          {config.usesCombatPanel && combatState?.status === 'active' && (
+            <CombatPanel state={combatState} onAction={onCombatAction} />
+          )}
+          {config.usesOracles && <PlayOracleGrid oracles={oracles} loading={loading} onRun={onRunOracle} />}
+          <PlayShortcutGrid
+            shortcuts={shortcuts}
+            loading={loading}
+            onRun={runShortcut}
+            grouped={config.shortcutGroups}
+            shortcutLoading={shortcutLoading}
+            sheetReady={sheetReady}
+          />
+          <PlayLogTabs tabs={tabs} active={activeLogTab} onChange={setLogTab}>
+            <PlayToolTabContent
+              activeLogTab={activeLogTab}
+              dragonkeep={dragonkeep}
+              pendingJourney={pendingJourney}
+              characterId={characterId}
+              deckRemaining={deckRemaining}
+              brambletrekCombat={brambletrekCombat}
+              lonelog={lonelog}
+              auditEvents={auditEvents}
+              onDragonkeepAction={onDragonkeepAction}
+              onDragonkeepInit={onDragonkeepInit}
+              onJourneyApply={onJourneyApply}
+              onJourneyDrawItem={onJourneyDrawItem}
+              onJourneyFinish={onJourneyFinish}
+              onJourneyDiscard={onJourneyDiscard}
+              onJourneyStartCombat={onJourneyStartCombat}
+              onRefreshDeck={refreshDeck}
+              onBrambletrekCombatAction={onBrambletrekCombatAction}
+            />
+          </PlayLogTabs>
+          <PlaySourcesList sources={sources} />
+        </PlayToolsShell>
       )}
-      {config.usesOracles && <PlayOracleGrid oracles={oracles} loading={loading} onRun={onRunOracle} />}
-      <PlayShortcutGrid
-        shortcuts={shortcuts}
-        loading={loading}
-        onRun={runShortcut}
-        grouped={config.shortcutGroups}
-        shortcutLoading={shortcutLoading}
-        sheetReady={sheetReady}
-      />
-      <PlayLogTabs tabs={tabs} active={activeLogTab} onChange={setLogTab}>
-        <PlayToolTabContent
-          activeLogTab={activeLogTab}
-          dragonkeep={dragonkeep}
-          pendingJourney={pendingJourney}
-          characterId={characterId}
-          deckRemaining={deckRemaining}
-          brambletrekCombat={brambletrekCombat}
-          lonelog={lonelog}
-          auditEvents={auditEvents}
-          onDragonkeepAction={onDragonkeepAction}
-          onDragonkeepInit={onDragonkeepInit}
-          onJourneyApply={onJourneyApply}
-          onJourneyDrawItem={onJourneyDrawItem}
-          onJourneyFinish={onJourneyFinish}
-          onJourneyDiscard={onJourneyDiscard}
-          onJourneyStartCombat={onJourneyStartCombat}
-          onRefreshDeck={refreshDeck}
-          onBrambletrekCombatAction={onBrambletrekCombatAction}
-        />
-      </PlayLogTabs>
-      <PlaySourcesList sources={sources} />
-    </PlayToolsShell>
+    </ToolsLog>
   );
 }
 

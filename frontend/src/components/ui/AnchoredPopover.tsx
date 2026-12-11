@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -35,6 +36,9 @@ export default function AnchoredPopover({
 }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<CSSProperties>({ position: 'fixed', zIndex: MENU_Z });
+  const requestClose = useEffectEvent(() => {
+    onClose();
+  });
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -70,10 +74,10 @@ export default function AnchoredPopover({
       const target = event.target as Node | null;
       if (triggerRef.current?.contains(target)) return;
       if (menuRef.current?.contains(target)) return;
-      onClose();
+      requestClose();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') requestClose();
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -81,7 +85,7 @@ export default function AnchoredPopover({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose, triggerRef]);
+  }, [open, triggerRef]);
 
   if (!open || typeof document === 'undefined') return null;
   return createPortal(

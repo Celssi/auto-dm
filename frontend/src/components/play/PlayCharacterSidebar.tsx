@@ -497,9 +497,7 @@ function BrambletrekKeptItems({
   character: BrambletrekCharacter;
   onMarkItemSpent?: (card: string) => void;
 }) {
-  const items = (Array.isArray(c.kept_items) ? c.kept_items : []).filter(
-    (row) => row && String(row.card || '').trim(),
-  );
+  const items = (Array.isArray(c.kept_items) ? c.kept_items : []).filter((row) => row && String(row.card || '').trim());
   if (!items.length) return null;
 
   return (

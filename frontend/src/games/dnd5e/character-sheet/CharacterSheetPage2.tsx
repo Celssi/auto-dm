@@ -336,6 +336,83 @@ function Page2Conditions({ character: c }: { character: Character }) {
   );
 }
 
+function resourcesAreEmpty(
+  c: Character,
+  showWildShape: boolean,
+  luckPointsMax: number,
+  secondWindMax: number,
+  layOnHandsMax: number,
+  sneakAttackDice: number,
+) {
+  return (
+    Object.entries(c.spell_slots || {}).length === 0 &&
+    !showWildShape &&
+    !c.concentration &&
+    luckPointsMax <= 0 &&
+    secondWindMax <= 0 &&
+    layOnHandsMax <= 0 &&
+    sneakAttackDice <= 0
+  );
+}
+
+function Page2ResourceList({
+  character: c,
+  spellSlotsMax,
+  wildShapeMax,
+  luckPointsMax,
+  luckPointsRemaining,
+  secondWindMax,
+  secondWindRemaining,
+  showWildShape,
+  layOnHandsMax,
+  layOnHandsRemaining,
+  sneakAttackDice,
+}: {
+  character: Character;
+  spellSlotsMax: Record<string, number>;
+  wildShapeMax: number;
+  luckPointsMax: number;
+  luckPointsRemaining: number;
+  secondWindMax: number;
+  secondWindRemaining: number;
+  showWildShape: boolean;
+  layOnHandsMax: number;
+  layOnHandsRemaining: number;
+  sneakAttackDice: number;
+}) {
+  return (
+    <div className="space-y-3">
+      {secondWindMax > 0 && <ResourcePips label="Second Wind" remaining={secondWindRemaining} max={secondWindMax} />}
+      {luckPointsMax > 0 && <ResourcePips label="Luck points" remaining={luckPointsRemaining} max={luckPointsMax} />}
+      {layOnHandsMax > 0 && <ResourcePips label="Lay on Hands" remaining={layOnHandsRemaining} max={layOnHandsMax} />}
+      {sneakAttackDice > 0 && (
+        <div className="rounded-md border border-border px-3 py-2">
+          <div className="sheet-label">Sneak Attack</div>
+          <div className="text-sm font-medium mt-0.5">{sneakAttackDice}d6 once per turn</div>
+        </div>
+      )}
+      {Object.entries(c.spell_slots || {}).map(([lvl, n]) => (
+        <SpellSlotPips key={lvl} level={lvl} remaining={n} max={spellSlotsMax[lvl] ?? n} />
+      ))}
+      {showWildShape && (
+        <ResourcePips
+          label="Wild Shape"
+          remaining={c.wild_shape_uses ?? 0}
+          max={wildShapeMax || (c.wild_shape_uses ?? 0)}
+        />
+      )}
+      {c.concentration && (
+        <div className="rounded-md border border-accent/30 bg-accent/5 px-3 py-2">
+          <div className="sheet-label">Concentration</div>
+          <div className="text-sm font-medium text-accent mt-0.5">
+            <GlossaryTip name={String(c.concentration)} variant="inline" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Page2Resources({
   character: c,
   spellSlotsMax,
@@ -361,54 +438,25 @@ function Page2Resources({
   layOnHandsRemaining: number;
   sneakAttackDice: number;
 }) {
-  const empty =
-    Object.entries(c.spell_slots || {}).length === 0 &&
-    !showWildShape &&
-    !c.concentration &&
-    luckPointsMax <= 0 &&
-    secondWindMax <= 0 &&
-    layOnHandsMax <= 0 &&
-    sneakAttackDice <= 0;
+  const empty = resourcesAreEmpty(c, showWildShape, luckPointsMax, secondWindMax, layOnHandsMax, sneakAttackDice);
   return (
     <SheetSection title="Resources">
       {empty ? (
         <p className="text-sm text-muted">No class or spellcasting resources.</p>
       ) : (
-        <div className="space-y-3">
-          {secondWindMax > 0 && (
-            <ResourcePips label="Second Wind" remaining={secondWindRemaining} max={secondWindMax} />
-          )}
-          {luckPointsMax > 0 && (
-            <ResourcePips label="Luck points" remaining={luckPointsRemaining} max={luckPointsMax} />
-          )}
-          {layOnHandsMax > 0 && (
-            <ResourcePips label="Lay on Hands" remaining={layOnHandsRemaining} max={layOnHandsMax} />
-          )}
-          {sneakAttackDice > 0 && (
-            <div className="rounded-md border border-border px-3 py-2">
-              <div className="sheet-label">Sneak Attack</div>
-              <div className="text-sm font-medium mt-0.5">{sneakAttackDice}d6 once per turn</div>
-            </div>
-          )}
-          {Object.entries(c.spell_slots || {}).map(([lvl, n]) => (
-            <SpellSlotPips key={lvl} level={lvl} remaining={n} max={spellSlotsMax[lvl] ?? n} />
-          ))}
-          {showWildShape && (
-            <ResourcePips
-              label="Wild Shape"
-              remaining={c.wild_shape_uses ?? 0}
-              max={wildShapeMax || (c.wild_shape_uses ?? 0)}
-            />
-          )}
-          {c.concentration && (
-            <div className="rounded-md border border-accent/30 bg-accent/5 px-3 py-2">
-              <div className="sheet-label">Concentration</div>
-              <div className="text-sm font-medium text-accent mt-0.5">
-                <GlossaryTip name={String(c.concentration)} variant="inline" />
-              </div>
-            </div>
-          )}
-        </div>
+        <Page2ResourceList
+          character={c}
+          spellSlotsMax={spellSlotsMax}
+          wildShapeMax={wildShapeMax}
+          luckPointsMax={luckPointsMax}
+          luckPointsRemaining={luckPointsRemaining}
+          secondWindMax={secondWindMax}
+          secondWindRemaining={secondWindRemaining}
+          showWildShape={showWildShape}
+          layOnHandsMax={layOnHandsMax}
+          layOnHandsRemaining={layOnHandsRemaining}
+          sneakAttackDice={sneakAttackDice}
+        />
       )}
     </SheetSection>
   );
