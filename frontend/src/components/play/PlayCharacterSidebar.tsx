@@ -21,6 +21,7 @@ interface Props {
   summary?: Record<string, unknown>;
   gameId?: string;
   onToggleHeroicInspiration?: (next: boolean) => void;
+  onMarkItemSpent?: (card: string) => void;
 }
 
 function StatPill({ label, value, tipId }: { label: string; value: string; tipId?: string }) {
@@ -40,12 +41,24 @@ function StatPill({ label, value, tipId }: { label: string; value: string; tipId
   );
 }
 
-export default function PlayCharacterSidebar({ character: c, summary, gameId, onToggleHeroicInspiration }: Props) {
+export default function PlayCharacterSidebar({
+  character: c,
+  summary,
+  gameId,
+  onToggleHeroicInspiration,
+  onMarkItemSpent,
+}: Props) {
   const resolvedGameId = gameId ?? String(c.game_id || 'dnd5e');
   const config = getGameCharacterConfig(resolvedGameId);
 
   if (config.id === 'brambletrek') {
-    return <BrambletrekPlaySidebar character={c as unknown as BrambletrekCharacter} summary={summary} />;
+    return (
+      <BrambletrekPlaySidebar
+        character={c as unknown as BrambletrekCharacter}
+        summary={summary}
+        onMarkItemSpent={onMarkItemSpent}
+      />
+    );
   }
 
   return <DndPlaySidebar character={c} summary={summary} onToggleHeroicInspiration={onToggleHeroicInspiration} />;
@@ -417,9 +430,11 @@ function StatBar({ label, value, color, tipId }: { label: string; value: number;
 function BrambletrekPlaySidebar({
   character: c,
   summary,
+  onMarkItemSpent,
 }: {
   character: BrambletrekCharacter;
   summary?: Record<string, unknown>;
+  onMarkItemSpent?: (card: string) => void;
 }) {
   const legacyLabel = typeof summary?.legacy === 'string' && summary.legacy ? String(summary.legacy) : c.legacy || '';
 
@@ -469,6 +484,49 @@ function BrambletrekPlaySidebar({
           </span>
         )}
       </div>
+
+      <BrambletrekKeptItems character={c} onMarkItemSpent={onMarkItemSpent} />
+    </div>
+  );
+}
+
+function BrambletrekKeptItems({
+  character: c,
+  onMarkItemSpent,
+}: {
+  character: BrambletrekCharacter;
+  onMarkItemSpent?: (card: string) => void;
+}) {
+  const items = (Array.isArray(c.kept_items) ? c.kept_items : []).filter(
+    (row) => row && String(row.card || '').trim(),
+  );
+  if (!items.length) return null;
+
+  return (
+    <div>
+      <h4 className="text-[10px] uppercase tracking-wide text-muted">Kept items</h4>
+      <ul className="mt-1 space-y-1.5">
+        {items.map((row) => (
+          <li
+            key={row.card}
+            className="rounded-md border border-border bg-bg/60 px-2 py-1.5 text-xs flex items-start justify-between gap-2"
+          >
+            <div className="min-w-0">
+              <div className="text-gray-100">{displayLabel(row.label) || displayLabel(row.card)}</div>
+              {row.note && <div className="text-muted mt-0.5">{row.note}</div>}
+            </div>
+            {onMarkItemSpent && (
+              <button
+                type="button"
+                onClick={() => onMarkItemSpent(row.card)}
+                className="shrink-0 rounded-md border border-border px-2 py-1 text-muted hover:text-gray-100 hover:border-accent/50"
+              >
+                Mark spent
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

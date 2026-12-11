@@ -46,6 +46,7 @@ interface Props {
   onJourneyDrawItem: (index: number) => Promise<{ item_error?: string | null }>;
   onJourneyFinish: () => Promise<void>;
   onJourneyDiscard: () => Promise<void>;
+  onJourneyMarkItemSpent?: (card: string) => Promise<void>;
   onJourneyStartCombat: (index: number) => Promise<void>;
   onDragonkeepAction: (action: string) => Promise<void>;
   onDragonkeepInit: () => Promise<void>;

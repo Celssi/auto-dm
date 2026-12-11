@@ -1055,6 +1055,20 @@ export function usePlayPageSession(
     [state.sessionId, state.character?.game_id, dispatch, refreshSessionLogs],
   );
 
+  const handleJourneyMarkItemSpent = useCallback(
+    async (card: string) => {
+      if (!state.sessionId) return;
+      const gameId = state.character?.game_id ?? DEFAULT_GAME_ID;
+      await getPlaySessionExtensions(gameId).journeyHandlers.onMarkItemSpent(
+        state.sessionId,
+        card,
+        dispatch,
+        refreshSessionLogs,
+      );
+    },
+    [state.sessionId, state.character?.game_id, dispatch, refreshSessionLogs],
+  );
+
   const handleDragonkeepAction = useCallback(
     async (action: string) => {
       if (!state.sessionId) return;
@@ -1188,6 +1202,7 @@ export function usePlayPageSession(
     handleJourneyDrawItem,
     handleJourneyFinish,
     handleJourneyDiscard,
+    handleJourneyMarkItemSpent,
     handleJourneyStartCombat,
     handleDragonkeepAction,
     handleDragonkeepInit,

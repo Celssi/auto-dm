@@ -49,6 +49,7 @@ class BrambletrekCharacter:
     resource_base_health: int | None = None
     resource_base_morale: int | None = None
     resource_base_supplies: int | None = None
+    kept_items: list[dict[str, str]] = field(default_factory=list)
 
     def is_set(self) -> bool:
         return bool(
@@ -172,6 +173,26 @@ def _int_or(data: dict, key: str, default: int) -> int:
     return int(data[key])
 
 
+def _kept_item_rows(data: dict) -> list[dict[str, str]]:
+    """Normalize kept item rows to {card, label, zone, note}; skip anything else."""
+    rows: list[dict[str, str]] = []
+    for raw in data.get("kept_items") or []:
+        if not isinstance(raw, dict):
+            continue
+        card = str(raw.get("card", "") or "")
+        if not card:
+            continue
+        rows.append(
+            {
+                "card": card,
+                "label": str(raw.get("label", "") or ""),
+                "zone": str(raw.get("zone", "") or ""),
+                "note": str(raw.get("note", "") or ""),
+            }
+        )
+    return rows
+
+
 def character_from_dict(data: dict | None) -> BrambletrekCharacter:
     if not data:
         return default_character()
@@ -220,6 +241,7 @@ def character_from_dict(data: dict | None) -> BrambletrekCharacter:
         extra_tactics_next_combat=max(0, int(data.get("extra_tactics_next_combat") or 0)),
         next_combat_damage_bonus=max(0, int(data.get("next_combat_damage_bonus") or 0)),
         next_combat_damage_reduction=max(0, int(data.get("next_combat_damage_reduction") or 0)),
+        kept_items=_kept_item_rows(data),
     )
 
 
@@ -252,6 +274,7 @@ def character_to_dict(char: BrambletrekCharacter) -> dict:
         "extra_tactics_next_combat": max(0, int(char.extra_tactics_next_combat or 0)),
         "next_combat_damage_bonus": max(0, int(char.next_combat_damage_bonus or 0)),
         "next_combat_damage_reduction": max(0, int(char.next_combat_damage_reduction or 0)),
+        "kept_items": [dict(row) for row in char.kept_items],
     }
 
 

@@ -32,6 +32,7 @@ export interface PlaySessionExtensions {
     ) => Promise<{ item_error?: string | null }>;
     onFinish: (sessionId: string, dispatch: DispatchFn, refreshSessionLogs: RefreshLogs) => Promise<void>;
     onDiscard: (sessionId: string, dispatch: DispatchFn, refreshSessionLogs: RefreshLogs) => Promise<void>;
+    onMarkItemSpent: (sessionId: string, card: string, dispatch: DispatchFn, refreshSessionLogs: RefreshLogs) => Promise<void>;
     onStartCombat: (
       sessionId: string,
       eventIndex: number,
@@ -70,6 +71,7 @@ const noopExtensions: PlaySessionExtensions = {
     onDrawItem: async () => ({}),
     onFinish: async () => {},
     onDiscard: async () => {},
+    onMarkItemSpent: async () => {},
     onStartCombat: async () => {},
   },
   dragonkeepHandlers: {
@@ -213,6 +215,16 @@ const brambletrekExtensions: PlaySessionExtensions = {
       dispatch({ type: 'set', patch: { pendingJourney: null } });
       await refreshSessionLogs(sessionId);
       await refreshDragonkeep(sessionId, dispatch);
+    },
+    async onMarkItemSpent(sessionId, card, dispatch, refreshSessionLogs) {
+      const res = await api.brambletrekMarkItemSpent(sessionId, card);
+      dispatch({
+        type: 'set',
+        patch: {
+          ...(res.character ? { character: res.character as Character } : {}),
+        },
+      });
+      await refreshSessionLogs(sessionId);
     },
     async onStartCombat(sessionId, eventIndex, dispatch, refreshSessionLogs) {
       const res = await api.brambletrekStartJourneyCombat(sessionId, eventIndex);

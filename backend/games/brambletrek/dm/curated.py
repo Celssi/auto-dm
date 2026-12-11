@@ -348,7 +348,26 @@ def item_effect_preview(item: dict[str, Any]) -> str:
     note = item.get("note")
     if note:
         parts.append(str(note))
-    return ", ".join(parts) if parts else "One-time use — keep until spent"
+    return ", ".join(parts) if parts else "One-time use, keep until spent"
+
+
+def item_should_be_kept(item: dict[str, Any]) -> bool:
+    """True when the item changes no stat right away, so it stays on the character."""
+    for key in ("health", "morale", "supplies"):
+        val = item.get(key)
+        if val is not None and int(val) != 0:
+            return False
+    return True
+
+
+def kept_item_entry(item: dict[str, Any]) -> dict[str, str]:
+    """Persisted row for an item the player keeps until they mark it spent."""
+    return {
+        "card": str(item.get("card", "") or ""),
+        "label": str(item.get("label", "") or ""),
+        "zone": str(item.get("zone", "") or ""),
+        "note": str(item.get("note", "") or ""),
+    }
 
 
 def format_item_draw(card: str, *, in_depths: bool = False, adventure_id: str = "") -> str:
