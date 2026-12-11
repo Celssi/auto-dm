@@ -46,6 +46,7 @@ interface Props {
   onJourneyDrawItem: (index: number) => Promise<{ item_error?: string | null }>;
   onJourneyFinish: () => Promise<void>;
   onJourneyDiscard: () => Promise<void>;
+  onJourneyMarkItemSpent?: (card: string) => Promise<void>;
   onJourneyStartCombat: (index: number) => Promise<void>;
   onDragonkeepAction: (action: string) => Promise<void>;
   onDragonkeepInit: () => Promise<void>;
@@ -79,6 +80,7 @@ export default function PlaySessionView({
   onJourneyDrawItem,
   onJourneyFinish,
   onJourneyDiscard,
+  onJourneyMarkItemSpent,
   onJourneyStartCombat,
   onDragonkeepAction,
   onDragonkeepInit,
@@ -164,6 +166,7 @@ export default function PlaySessionView({
             worldError={worldError}
             onRebuildSheet={onRebuildSheet}
             onToggleHeroicInspiration={onToggleHeroicInspiration}
+            onMarkItemSpent={onJourneyMarkItemSpent}
           />
         }
         chat={
@@ -412,6 +415,7 @@ function PlayCharacterPanel({
   worldError,
   onRebuildSheet,
   onToggleHeroicInspiration,
+  onMarkItemSpent,
 }: {
   character: Character | null;
   characterId: string;
@@ -422,6 +426,7 @@ function PlayCharacterPanel({
   worldError: boolean;
   onRebuildSheet?: () => void;
   onToggleHeroicInspiration?: (next: boolean) => void;
+  onMarkItemSpent?: (card: string) => Promise<void>;
 }) {
   const stage = playerProgress?.stage?.trim() ?? '';
   // Avoid repeating the current stage as a one-item beat list.
@@ -455,6 +460,7 @@ function PlayCharacterPanel({
           character={character}
           summary={characterSummary}
           onToggleHeroicInspiration={onToggleHeroicInspiration}
+          onMarkItemSpent={onMarkItemSpent ? (card) => void onMarkItemSpent(card) : undefined}
         />
       ) : (
         <p className="text-sm text-muted">Loading…</p>

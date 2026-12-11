@@ -137,6 +137,13 @@ export interface LevelUpPreview {
   missing_choices?: string[];
 }
 
+export interface BrambletrekKeptItem {
+  card: string;
+  label: string;
+  zone?: string;
+  note?: string;
+}
+
 export interface BrambletrekCharacter {
   id?: string;
   game_id?: string;
@@ -164,6 +171,7 @@ export interface BrambletrekCharacter {
   extra_tactics_next_combat?: number;
   next_combat_damage_bonus?: number;
   next_combat_damage_reduction?: number;
+  kept_items?: BrambletrekKeptItem[];
   [key: string]: unknown;
 }
 

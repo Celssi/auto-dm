@@ -25,7 +25,9 @@ from backend.games.brambletrek.dm.curated import (
     format_character_table,
     format_item_draw,
     item_effect_preview,
+    item_should_be_kept,
     journey_depths_trace,
+    kept_item_entry,
     legacy_abilities,
     lookup_item,
     lookup_journey_event,
@@ -451,6 +453,16 @@ def pending_journey_payload(session_id: str, char_id: str) -> dict | None:
     }
 
 
+def _keep_item_for_character(char: BrambletrekCharacter, item: dict) -> bool:
+    """Remember a no-stat item on the character unless the same card is already kept."""
+    entry = kept_item_entry(item)
+    card = entry["card"]
+    if any(str(row.get("card") or "") == card for row in char.kept_items):
+        return False
+    char.kept_items.append(entry)
+    return True
+
+
 def _draw_journey_item_card(
     session_id: str,
     char_id: str,
@@ -480,6 +492,8 @@ def _draw_journey_item_card(
     log_mechanical(session_id, format_item_draw(item_card, in_depths=in_depths, adventure_id=adv))
     if effect_line and effect_line != "No immediate stat change":
         log_mechanical(session_id, effect_line)
+    elif item and item_should_be_kept(item) and _keep_item_for_character(char, item):
+        log_mechanical(session_id, f"**Kept:** {item.get('label') or item_card} until spent")
     return None
 
 
@@ -708,6 +722,28 @@ def finish_journey_day(session_id: str, char_id: str) -> dict:
             has_pending_journey=False,
         )
     return out
+
+
+def mark_item_spent(session_id: str, char_id: str, card: str) -> dict:
+    """Remove a kept item from the character. Using it changes no stat."""
+    wanted = str(card or "").strip()
+    if not wanted:
+        raise ValueError("Item card is required")
+    char = _char(char_id)
+    rows = [
+        row
+        for row in char.kept_items
+        if str(row.get("card", "") or "") != wanted
+    ]
+    removed = len(rows) != len(char.kept_items)
+    char.kept_items = rows
+    entity = _save(char_id, char)
+    if removed:
+        log_mechanical(session_id, f"**Spent:** {wanted}")
+    return {
+        "character": entity,
+        "header": character_header(char_id),
+    }
 
 
 def discard_journey(session_id: str) -> dict:

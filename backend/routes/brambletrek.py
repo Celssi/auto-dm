@@ -26,6 +26,7 @@ from backend.games.brambletrek.play_handlers import (
     get_session_combat,
     init_dragonkeep_state,
     legacy_abilities_payload,
+    mark_item_spent,
     pending_journey_payload,
     persist_character,
     resource_draft_state,
@@ -59,6 +60,10 @@ class ApplyResourcesBody(BaseModel):
 
 class JourneyApplyBody(BaseModel):
     event_index: int
+
+
+class MarkItemSpentBody(BaseModel):
+    card: str
 
 
 class DragonkeepActionBody(BaseModel):
@@ -243,6 +248,17 @@ def journey_draw_item(session_id: str, body: JourneyApplyBody):
         raise HTTPException(404, "Session not found")
     try:
         return draw_journey_item(session_id, sess["character_id"], body.event_index)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.post("/sessions/{session_id}/journey/mark-item-spent")
+def journey_mark_item_spent(session_id: str, body: MarkItemSpentBody):
+    sess = get_session(session_id)
+    if not sess:
+        raise HTTPException(404, "Session not found")
+    try:
+        return mark_item_spent(session_id, sess["character_id"], body.card)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
 

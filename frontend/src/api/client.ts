@@ -549,6 +549,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ event_index: eventIndex }),
     }),
+  brambletrekMarkItemSpent: (sessionId: string, card: string) =>
+    request<{ character?: Record<string, unknown> }>(
+      `/brambletrek/sessions/${sessionId}/journey/mark-item-spent`,
+      { method: 'POST', body: JSON.stringify({ card }) },
+    ),
   brambletrekStartJourneyCombat: (sessionId: string, eventIndex: number) =>
     request<{
       combat_preview?: string;
